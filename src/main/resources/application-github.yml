@@ -1,0 +1,11 @@
+# 启用 github 配置时，还需同时启用 sqlite、mysql 或 postgres 中的一种数据库配置。
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            client-id: ${GITHUB_CLIENT_ID}
+            client-secret: ${GITHUB_CLIENT_SECRET}
+            scope: read:user
+            redirect-uri: "${NIGHTCORD_LOGIN_BASE:{baseUrl}}/login/oauth2/code/{registrationId}"

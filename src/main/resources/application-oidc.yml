@@ -1,0 +1,16 @@
+# 签发方地址必须与身份提供方公布的地址完全一致。
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          oidc:
+            client-name: ${OIDC_CLIENT_NAME:OpenID Connect}
+            provider: oidc
+            client-id: ${OIDC_CLIENT_ID}
+            client-secret: ${OIDC_CLIENT_SECRET}
+            scope: openid,profile
+            redirect-uri: "${NIGHTCORD_LOGIN_BASE:{baseUrl}}/login/oauth2/code/{registrationId}"
+        provider:
+          oidc:
+            issuer-uri: ${OIDC_ISSUER_URI}

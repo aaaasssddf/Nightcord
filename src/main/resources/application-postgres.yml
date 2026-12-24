@@ -1,0 +1,18 @@
+# 先创建空数据库。默认不执行建表脚本，避免意外修改生产库。
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nightcord}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+  security:
+    user:
+      password: ${ADMIN_PASSWORD}
+  sql:
+    init:
+      mode: ${DB_INIT_MODE:never}
+      schema-locations: classpath:db/postgresql/schema.sql

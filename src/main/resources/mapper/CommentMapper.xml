@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nightcord.mapper.CommentMapper">
+    <select id="findForModeration" resultType="com.nightcord.entity.CommentEntity">
+        SELECT c.*, s.site_key AS site_key, p.external_id AS article_id
+        FROM comments c
+        JOIN pages p ON p.id = c.page_id
+        JOIN sites s ON s.id = p.site_id
+        <where>
+            <if test="status != null">AND c.status = #{status}</if>
+            <if test="siteKey != null">AND s.site_key = #{siteKey}</if>
+            <if test="articleId != null">AND p.external_id = #{articleId}</if>
+        </where>
+        ORDER BY c.created_at, c.id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <sql id="ancestors">
+        ancestors(id, parent_id, status) AS (
+            SELECT c.id, c.parent_id, c.status FROM comments c JOIN target t ON t.id = c.id
+            UNION ALL
+            SELECT c.id, c.parent_id, c.status FROM comments c JOIN ancestors a ON c.id = a.parent_id
+        )
+    </sql>
+
+    <select id="lineage" resultType="com.nightcord.dto.CommentLineage">
+        WITH RECURSIVE target(id) AS (SELECT id FROM comments WHERE id = #{id}),
+        <include refid="ancestors"/>
+        SELECT COUNT(*) AS depth, COUNT(CASE WHEN status != 'APPROVED' THEN 1 END) AS hidden FROM ancestors
+    </select>
+
+    <sql id="visible">
+        visible(id, page_id, parent_id) AS (
+            SELECT c.id, c.page_id, c.parent_id FROM comments c
+            JOIN roots r ON r.id = c.id
+            WHERE c.parent_id IS NULL AND c.status = 'APPROVED'
+            UNION ALL
+            SELECT c.id, c.page_id, c.parent_id FROM comments c
+            JOIN visible v ON v.page_id = c.page_id AND v.id = c.parent_id
+            WHERE c.status = 'APPROVED'
+        )
+    </sql>
+
+    <sql id="visiblePage">
+        WITH RECURSIVE roots(id) AS (
+            SELECT id FROM comments WHERE page_id = #{pageId} AND parent_id IS NULL
+        ),
+        <include refid="visible"/>
+    </sql>
+
+    <select id="findVisible" resultType="com.nightcord.entity.CommentEntity">
+        <include refid="visiblePage"/>
+        SELECT c.* FROM comments c JOIN visible v ON v.id = c.id
+        ORDER BY c.pinned DESC, c.created_at, c.id
+    </select>
+
+    <select id="countVisible" resultType="com.nightcord.dto.CommentTotals">
+        <include refid="visiblePage"/>
+        SELECT COUNT(*) AS total, COUNT(CASE WHEN parent_id IS NULL THEN 1 END) AS roots_count FROM visible
+    </select>
+
+    <sql id="view">
+        SELECT c.id, c.parent_id, c.root_id, c.nickname, c.website, c.content, c.created_at,
+               c.status, n.public_id, pn.public_id AS parent_number, p.nickname AS parent_name,
+               site.site_key, page.external_id, c.pinned, c.user_id
+        FROM comments c
+        JOIN pages page ON page.id = c.page_id
+        JOIN sites site ON site.id = page.site_id
+        JOIN comment_numbers n ON n.comment_id = c.id
+        LEFT JOIN comment_numbers pn ON pn.comment_id = c.parent_id
+        LEFT JOIN comments p ON p.id = c.parent_id AND p.status = 'APPROVED'
+    </sql>
+
+    <select id="findView" resultType="com.nightcord.dto.CommentView">
+        <include refid="view"/>
+        WHERE c.id = #{id}
+    </select>
+
+    <select id="findApprovedByNumber" resultType="com.nightcord.dto.CommentView">
+        WITH RECURSIVE target(id) AS (SELECT comment_id FROM comment_numbers WHERE public_id = #{number}),
+        <include refid="ancestors"/>
+        <include refid="view"/>
+        WHERE n.public_id = #{number} AND NOT EXISTS (SELECT 1 FROM ancestors WHERE status != 'APPROVED')
+    </select>
+
+    <select id="findWindow" resultType="com.nightcord.dto.CommentView">
+        <if test="window.flat"><include refid="visiblePage"/></if>
+        <include refid="view"/>
+        <if test="window.flat">JOIN visible v ON v.id = c.id</if>
+        WHERE c.page_id = #{pageId} AND c.status = 'APPROVED'
+        <if test="!window.flat">AND c.parent_id IS NULL</if>
+        ORDER BY c.pinned DESC,
+        <choose>
+            <when test="window.ascending">c.created_at, n.public_id</when>
+            <otherwise>c.created_at DESC, n.public_id DESC</otherwise>
+        </choose>
+        LIMIT #{take} OFFSET #{window.offset}
+    </select>
+
+    <select id="findCursorWindow" resultType="com.nightcord.dto.CommentView">
+        WITH page_times AS (
+            SELECT DISTINCT created_at FROM comments
+            WHERE page_id = #{pageId} AND parent_id IS NULL AND status = 'APPROVED' AND pinned = FALSE
+            <if test="window.before != null">AND created_at &lt; #{window.before}</if>
+            ORDER BY created_at DESC LIMIT #{take}
+        )
+        <include refid="view"/>
+        WHERE c.page_id = #{pageId} AND c.parent_id IS NULL AND c.status = 'APPROVED'
+        AND (
+            <if test="window.before == null">c.pinned = TRUE OR</if>
+            (c.pinned = FALSE AND c.created_at IN (SELECT created_at FROM page_times))
+        )
+        ORDER BY c.pinned DESC, c.created_at DESC, n.public_id DESC
+    </select>
+
+    <select id="findReplies" resultType="com.nightcord.dto.CommentView">
+        WITH RECURSIVE roots(id) AS (
+            SELECT id FROM comments WHERE page_id = #{pageId} AND id IN
+            <foreach collection="roots" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ),
+        <include refid="visible"/>
+        <include refid="view"/>
+        JOIN visible v ON v.id = c.id
+        WHERE c.parent_id IS NOT NULL
+        ORDER BY c.created_at, n.public_id
+    </select>
+
+    <select id="countByArticle" resultType="com.nightcord.dto.PageCount">
+        WITH RECURSIVE roots(id) AS (
+            SELECT c.id FROM sites s
+            JOIN pages p ON p.site_id = s.id
+            JOIN comments c ON c.page_id = p.id
+            WHERE s.site_key = #{siteKey} AND c.parent_id IS NULL AND p.external_id IN
+            <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+        ),
+        <include refid="visible"/>
+        SELECT p.external_id, COUNT(*) FROM visible v JOIN pages p ON p.id = v.page_id
+        GROUP BY p.external_id
+    </select>
+</mapper>

@@ -1,0 +1,24 @@
+{
+  "siteKey": "Twilight",
+  "format": "NIGHTCORD",
+  "source": "blog-2025",
+  "dryRun": true,
+  "comments": [
+    {
+      "externalId": "42",
+      "articleId": "post-17",
+      "parentExternalId": "41",
+      "nickname": "小叶",
+      "content": "我也遇到了这个问题。",
+      "createdAt": "2025-11-02T10:00:00+08:00"
+    },
+    {
+      "externalId": "41",
+      "articleId": "post-17",
+      "nickname": "小林",
+      "content": "切换数据库后如何保留评论？",
+      "createdAt": "2025-11-01T09:30:00+08:00",
+      "status": "APPROVED"
+    }
+  ]
+}

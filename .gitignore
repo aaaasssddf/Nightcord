@@ -1,0 +1,11 @@
+/target/
+/nightcord-files/
+/docs/demo/node_modules/
+/.idea/
+*.iml
+/.env
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.log

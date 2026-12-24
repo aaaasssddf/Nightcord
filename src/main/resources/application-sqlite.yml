@@ -1,0 +1,16 @@
+# 仅供本地开发使用。数据库文件的相对路径以工作目录为基准。
+spring:
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    url: "jdbc:sqlite:${SQLITE_PATH:./nightcord-dev.db}?foreign_keys=on&busy_timeout=5000&journal_mode=WAL"
+    hikari:
+      maximum-pool-size: 1
+      minimum-idle: 1
+      connection-timeout: 10000
+      connection-test-query: SELECT 1
+      connection-init-sql: PRAGMA foreign_keys = ON
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/sqlite/schema.sql
+

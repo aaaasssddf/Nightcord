@@ -1,0 +1,62 @@
+nightcord:
+  default-site: ${NIGHTCORD_DEFAULT_SITE:Twilight}
+  allowed-origins: ${NIGHTCORD_ALLOWED_ORIGINS:}
+  public-url: ${NIGHTCORD_PUBLIC_URL:}
+  auth:
+    session-ttl: ${NIGHTCORD_SESSION_TTL:7d}
+    requests-per-minute: ${NIGHTCORD_AUTH_REQUESTS_PER_MINUTE:30}
+  storage:
+    type: ${NIGHTCORD_STORAGE_TYPE:local}
+    root: ${NIGHTCORD_STORAGE_ROOT:./nightcord-files}
+    max-bytes: ${NIGHTCORD_MAX_BYTES:20971520}
+    max-per-comment: ${NIGHTCORD_MAX_PER_COMMENT:5}
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: nightcord
+  profiles:
+    default: sqlite
+  security:
+    user:
+      name: ${ADMIN_USERNAME:admin}
+      # 使用 SQLite 本地开发时，Spring Boot 默认在启动时生成随机管理员密码。
+      # 可通过环境变量 SPRING_SECURITY_USER_PASSWORD 指定密码，请勿将密码提交到代码仓库。
+      roles: ADMIN
+  sql:
+    init:
+      mode: never
+      continue-on-error: false
+  jackson:
+    time-zone: UTC
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: ${nightcord.storage.max-bytes}B
+      max-request-size: ${NIGHTCORD_REQUEST_LIMIT:21MB}
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: 'NULL'
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_uuid
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+

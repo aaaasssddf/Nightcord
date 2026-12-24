@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>评论管理 · Nightcord</title>
+  <link rel="stylesheet" href="./admin.css">
+  <script type="module" src="./admin.js"></script>
+</head>
+<body>
+  <header>
+    <div class="bar wrap">
+      <strong><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#3659c4"/><path d="M8 22V10l16 12V10M16 6v20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Nightcord</strong>
+      <button id="openImport">导入历史评论</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="bar"><h1>评论管理</h1><button id="refresh">刷新</button></div>
+    <nav id="filters" aria-label="评论状态"></nav>
+    <form id="scope">
+      <input name="siteKey" maxlength="100" placeholder="全部站点" aria-label="站点标识">
+      <input name="articleId" maxlength="200" placeholder="文章 ID 或路径" aria-label="文章标识">
+      <button class="primary">筛选</button><button type="reset">重置</button>
+    </form>
+    <p id="feedback" role="status"></p>
+    <section id="records" aria-label="评论列表"></section>
+    <footer class="bar"><button id="previous">上一页</button><span id="number"></span><button id="next">下一页</button></footer>
+  </main>
+  <template id="row">
+    <article>
+      <div class="bar byline"><strong></strong><span class="badge"></span><time></time></div>
+      <div class="source"></div>
+      <p class="body"></p>
+      <div class="files"></div>
+      <div class="actions"></div>
+    </article>
+  </template>
+  <dialog aria-labelledby="title">
+    <div class="bar"><h2 id="title">导入历史评论</h2><button id="close">关闭</button></div>
+    <p>选择包含 siteKey、format 和 comments 的 JSON 文件。每批最多 500 条、4 MiB。预检不会写入数据。</p>
+    <input id="file" type="file" accept=".json,application/json" aria-label="评论 JSON 文件">
+    <p id="report" role="status"></p>
+    <div class="actions"><button id="preview">预检数据</button><button id="commit" class="primary" disabled>确认导入</button></div>
+  </dialog>
+</body>
+</html>

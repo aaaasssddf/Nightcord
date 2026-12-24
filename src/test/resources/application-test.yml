@@ -1,0 +1,19 @@
+nightcord:
+  allowed-origins: https://blog.example
+
+spring:
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    url: "jdbc:sqlite::memory:?foreign_keys=on&busy_timeout=5000"
+    hikari:
+      maximum-pool-size: 1
+      minimum-idle: 1
+      connection-init-sql: PRAGMA foreign_keys = ON
+  security:
+    user:
+      name: test-admin
+      password: test-only-not-for-deployment
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/sqlite/schema.sql

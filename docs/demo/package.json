@@ -1,0 +1,9 @@
+{
+  "name": "nightcord-frontend-demo",
+  "private": true,
+  "dependencies": {
+    "artalk": "2.11.0",
+    "@waline/client": "3.18.0",
+    "twikoo": "1.6.44"
+  }
+}

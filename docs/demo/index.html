@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nightcord · 评论组件演示</title>
+  <style>
+    body { margin: 0; color: #1d2635; font: 16px/1.65 system-ui, sans-serif; }
+    main { max-width: 820px; margin: auto; padding: 48px 24px; }
+    header { border-bottom: 1px solid #d5dce4; margin-bottom: 28px; }
+    header small { font-weight: 650; color: #495776; letter-spacing: .08em; }
+    header h1 { margin: 8px 0; font-size: 28px; }
+    header p { color: #526075; margin: 8px 0 24px; }
+    nav { display: flex; gap: 24px; }
+    nav a { color: #526075; font-weight: 600; padding: 10px 0; text-decoration: none; }
+    nav a:hover, nav a[aria-current] { color: #304caa; box-shadow: inset 0 -3px #304caa; }
+    #error, .failure { color: #963722; }
+    details { margin: 24px 0; color: #304caa; }
+    summary { cursor: pointer; overflow-wrap: anywhere; }
+    details p { color: #526075; font-size: 14px; }
+    #upload { display: grid; gap: 12px; margin: 16px 0; color: #1d2635; }
+    details :is(input, textarea, button) { font: inherit; border: 1px solid #cfd5e4; border-radius: 6px; padding: 8px 12px; min-width: 0; }
+    details button { background: #304caa; color: white; cursor: pointer; }
+    details button[type=button] { background: white; color: #304caa; }
+    details button:disabled { opacity: .55; cursor: wait; }
+    details output { font-size: 14px; }
+    #providers { min-width: 0; padding: 0; margin: 0; border: none; }
+    #providers:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; }
+    #providers button { overflow-wrap: anywhere; }
+    #account output:not(:empty) { display: block; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <small>NIGHTCORD / TWILIGHT</small>
+    <h1>一篇文章，三种评论组件</h1>
+    <p>三个组件共用文章 <code>/nightcord-demo</code>。新评论审核通过后，刷新或切换组件即可查看。</p>
+    <nav aria-label="选择评论组件">
+      <a href="?client=artalk">Artalk</a>
+      <a href="?client=waline">Waline</a>
+      <a href="?client=twikoo">Twikoo</a>
+    </nav>
+  </header>
+  <p id="error" role="alert"></p>
+  <details id="account">
+    <summary>评论身份 · <span id="identity">游客</span></summary>
+    <p>下方 Nightcord 表单可以直接用游客昵称评论。第三方登录只在当前页面有效，三个组件自带的评论框始终使用游客身份。</p>
+    <fieldset id="providers" aria-label="第三方登录方式"></fieldset>
+    <button type="button" id="cancel-login" hidden>取消登录</button>
+    <button type="button" id="logout" hidden>退出登录</button>
+    <output aria-live="polite">正在获取登录方式…</output>
+  </details>
+  <details>
+    <summary>用 Nightcord 发布评论（附件可选）</summary>
+    <form id="upload" method="post">
+      <input aria-label="游客昵称" name="nickname" maxlength="100" required placeholder="游客昵称">
+      <textarea aria-label="评论" name="content" maxlength="10000" required placeholder="评论内容"></textarea>
+      <input type="file" name="file" accept="image/*,audio/*,video/*" aria-label="选择图片、音频或视频（可选）">
+      <button>发布评论</button>
+      <button type="button" id="skip" hidden>放弃上传，保留评论</button>
+      <output aria-live="polite"></output>
+    </form>
+  </details>
+  <div id="comments"></div>
+</main>
+<script type="module">
+  const server = 'http://127.0.0.1:8080'
+  const apiOrigin = new URL(server).origin
+  const key = '/nightcord-demo'
+  const providers = document.querySelector('#providers')
+  const identity = document.querySelector('#identity')
+  const authMessage = document.querySelector('#account output')
+  const cancel = document.querySelector('#cancel-login')
+  const logout = document.querySelector('#logout')
+  const form = document.querySelector('#upload')
+  const { nickname, content, file } = form.elements
+  const send = form.querySelector('button')
+  const skip = document.querySelector('#skip')
+  const message = form.querySelector('output')
+  let session, draft, popup, watchPopup
+
+  function report(output, text, failure = false) {
+    output.textContent = text
+    output.classList.toggle('failure', failure)
+  }
+  function busy(pending) {
+    providers.disabled = logout.disabled = send.disabled = skip.disabled = pending
+    file.disabled = pending
+    nickname.readOnly = pending || !!session || !!draft
+    content.readOnly = pending || !!draft
+    file.required = !!draft
+    skip.hidden = !draft
+    send.textContent = draft ? '重新上传附件' : '发布评论'
+  }
+  function setSession(value) {
+    session = value
+    providers.hidden = !!session
+    logout.hidden = !session
+    identity.textContent = session ? '已登录 · ' + session.user.nickname : '游客 · 可使用第三方登录'
+    if (draft) finish('评论身份已切换，之前的评论已保留，未继续上传附件。')
+    nickname.value = session?.user.nickname || ''
+    nickname.setAttribute('aria-label', session ? '登录昵称' : '游客昵称')
+  }
+  function post(path, data, token) {
+    const headers = {}
+    if (token) headers.Authorization = 'Bearer ' + token
+    if (data) headers['Content-Type'] = 'application/json'
+    return fetch(server + path, {
+      method: 'POST', credentials: 'omit', redirect: 'error', headers, body: JSON.stringify(data)
+    })
+  }
+  async function loadProviders() {
+    providers.replaceChildren()
+    report(authMessage, '正在获取登录方式…')
+    try {
+      const response = await fetch(server + '/api/auth/providers', { credentials: 'omit', redirect: 'error' })
+      if (!response.ok) throw new Error()
+      const entries = await response.json()
+      if (!Array.isArray(entries)) throw new Error()
+      for (const entry of entries) {
+        if (typeof entry?.id !== 'string' || !/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(entry.id)
+            || entry.loginUrl !== '/oauth2/authorization/' + entry.id
+            || !['OAuth2', 'OIDC'].includes(entry.protocol)) continue
+        const button = document.createElement('button')
+        button.type = 'button'
+        const name = typeof entry.name === 'string' && entry.name.trim() || entry.id
+        button.textContent = '使用 ' + name + ' 登录'
+        button.title = entry.protocol
+        button.onclick = () => startLogin(entry.loginUrl)
+        providers.append(button)
+      }
+      if (entries.length && !providers.childElementCount) throw new Error()
+      if (providers.childElementCount) identity.textContent = '游客 · 可使用第三方登录'
+      report(authMessage, providers.childElementCount ? '' : '此站点暂未配置第三方登录。')
+    } catch {
+      const retry = document.createElement('button')
+      retry.type = 'button'
+      retry.textContent = '重新获取登录方式'
+      retry.onclick = loadProviders
+      providers.replaceChildren(retry)
+      report(authMessage, '暂时无法获取登录方式，仍可使用游客身份。', true)
+    }
+  }
+  function releasePopup() {
+    clearInterval(watchPopup)
+    popup = null
+    cancel.hidden = true
+  }
+  cancel.onclick = () => {
+    const previous = popup
+    releasePopup()
+    previous?.close()
+    busy(false)
+    report(authMessage, '登录已取消，可重新选择登录方式。')
+  }
+  function startLogin(path) {
+    if (providers.disabled || session) return
+    const url = new URL(server + path)
+    url.searchParams.set('origin', location.origin)
+    popup = window.open(url.href, '_blank', 'popup,width=540,height=740')
+    if (!popup) {
+      report(authMessage, '登录窗口被拦截，请允许弹出窗口后重试。', true)
+      return
+    }
+    busy(true)
+    cancel.hidden = false
+    report(authMessage, '请在新窗口中完成登录。')
+    let observedClosed = false
+    watchPopup = setInterval(() => {
+      // 弹窗关闭后再等一次轮询，避免漏掉回调页最后发送的 postMessage 消息。
+      if (popup?.closed && observedClosed) cancel.onclick()
+      else observedClosed = !!popup?.closed
+    }, 500)
+  }
+  window.addEventListener('message', async event => {
+    if (!popup || event.origin !== apiOrigin || event.source !== popup
+        || event.data?.type !== 'nightcord:login') return
+    const token = event.data.token
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return
+    releasePopup()
+    report(authMessage, '正在确认登录身份…')
+    try {
+      const response = await fetch(server + '/api/auth/me', {
+        credentials: 'omit', redirect: 'error', cache: 'no-store', headers: { Authorization: 'Bearer ' + token }
+      })
+      if (!response.ok) throw new Error()
+      const user = await response.json()
+      if (typeof user?.nickname !== 'string' || !user.nickname.trim()) throw new Error()
+      setSession({ token, user })
+      report(authMessage, '登录成功，可在下方发布评论。')
+    } catch {
+      report(authMessage, '未能确认登录身份，请重试。', true)
+    } finally {
+      busy(false)
+    }
+  })
+  loadProviders()
+  logout.onclick = async () => {
+    busy(true)
+    try {
+      const response = await post('/api/auth/logout', undefined, session.token)
+      if (!response.ok && response.status !== 401) throw new Error()
+      setSession(null)
+      report(authMessage, '已退出登录。')
+    } catch {
+      report(authMessage, '退出失败，请检查服务连接后重试。', true)
+    } finally {
+      busy(false)
+    }
+  }
+
+  function finish(text) {
+    draft = null
+    form.reset()
+    nickname.value = session?.user.nickname || ''
+    report(message, text)
+  }
+  skip.onclick = () => {
+    finish('已保留评论，未继续上传附件。')
+    busy(false)
+  }
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (send.disabled) return
+    const attachment = file.files[0]
+    busy(true)
+    try {
+      if (!draft) {
+        report(message, '正在提交评论…')
+        const data = { content: content.value }
+        if (!session) data.nickname = nickname.value
+        const response = await post('/api/sites/Twilight/comments?articleId=' + encodeURIComponent(key), data, session?.token)
+        if (response.status === 401) {
+          setSession(null)
+          report(authMessage, '登录已失效，请重新登录。', true)
+          throw new Error('登录已失效，评论未提交。请重新登录后再试。')
+        }
+        if (!response.ok) throw new Error('评论提交失败，请检查昵称和正文（HTTP ' + response.status + '）。')
+        const created = await response.json()
+        if (!attachment) return finish('评论已提交，等待管理员审核。')
+        draft = created
+      }
+      report(message, '正在上传附件…')
+      const body = new FormData()
+      body.append('file', attachment)
+      const response = await fetch(server + '/api/comments/' + draft.id + '/attachments', {
+        method: 'POST', credentials: 'omit', redirect: 'error', headers: { 'X-Upload-Token': draft.uploadToken }, body
+      })
+      if (response.status === 403) return finish('评论已提交，上传授权已失效，请联系管理员补充附件。')
+      if (!response.ok) throw new Error('附件上传失败（HTTP ' + response.status + '）。')
+      finish('评论与附件已提交，等待管理员审核。')
+    } catch (err) {
+      const reason = err instanceof TypeError ? '无法连接 Nightcord，请检查服务和跨域设置。' : err.message
+      report(message, reason + (draft ? ' 评论已提交，可在审核前更换文件重试。' : ''), true)
+    } finally {
+      busy(false)
+    }
+  }
+  const el = '#comments'
+  const clients = {
+    artalk: {
+      path: 'artalk/dist/Artalk.js', style: 'artalk/dist/Artalk.css',
+      start: () => Artalk.init({ el, server, site: 'Twilight', pageKey: key, locale: 'zh-CN' })
+    },
+    waline: {
+      path: '@waline/client/dist/waline.umd.js', style: '@waline/client/dist/waline.css',
+      start: () => Waline.init({ el, serverURL: server + '/waline/Twilight', path: key, lang: 'zh-CN',
+        login: 'disable', noRss: true, emoji: false, search: false, imageUploader: false,
+        reaction: false, pageview: false, comment: false })
+    },
+    twikoo: {
+      path: 'twikoo/dist/twikoo.all.min.js',
+      start: () => twikoo.init({ el, envId: server + '/api/twikoo/Twilight', path: key, lang: 'zh-CN' })
+    }
+  }
+  const requested = new URLSearchParams(location.search).get('client')
+  const name = Object.hasOwn(clients, requested) ? requested : 'artalk'
+  const client = clients[name]
+  document.querySelector('nav a[href="?client=' + name + '"]').setAttribute('aria-current', 'page')
+  if (client.style) {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = 'node_modules/' + client.style
+    document.head.append(link)
+  }
+  const script = document.createElement('script')
+  script.src = 'node_modules/' + client.path
+  script.onerror = () => document.querySelector('#error').textContent = '找不到组件，请按 README 安装演示依赖。'
+  script.onload = () => client.start()
+  document.head.append(script)
+</script>
+</body>
+</html>
