@@ -27,6 +27,7 @@ form input[name=articleId] { flex: 2; }
 article { padding: 22px 24px; overflow-wrap: anywhere; }
 article + article { border-top: 1px solid #e1e6ef; }
 .byline { justify-content: start; }
+.byline img { width: 44px; height: 44px; border-radius: 7px; object-fit: cover; }
 time { margin-left: auto; }
 time, .source, .file, footer { font-size: 13px; color: #566782; }
 .source { margin-top: 4px; }

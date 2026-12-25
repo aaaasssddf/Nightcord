@@ -4,6 +4,7 @@
 /.idea/
 *.iml
 /.env
+/config/application.properties
 *.db
 *.db-shm
 *.db-wal

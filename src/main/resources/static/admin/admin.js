@@ -28,9 +28,23 @@ function feedback(text, error = false) {
   $('#feedback').className = error ? 'error' : ''
 }
 
+function previewAvatar(byline, comment) {
+  // 只提取本站头像编号，游客头像通过与附件相同的后台鉴权预览。
+  const key = /^\/api\/avatars\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(comment.avatarUrl)?.[1]
+  if (!key) return
+  const guest = key === comment.id
+  const image = document.createElement('img')
+  image.alt = guest ? '游客上传的头像' : '社交账号头像'
+  image.loading = 'lazy'
+  image.onerror = () => image.remove()
+  image.src = new URL(guest ? 'comments/' + key + '/avatar' : '../avatars/' + key, base)
+  byline.prepend(image)
+}
+
 function render(comment) {
   const row = $('#row').content.cloneNode(true)
   const find = selector => row.querySelector(selector)
+  previewAvatar(find('.byline'), comment)
   find('strong').textContent = comment.nickname
   find('.badge').textContent = labels[comment.status] + (comment.pinned ? ' · 置顶' : '')
   find('.badge').dataset.state = comment.status

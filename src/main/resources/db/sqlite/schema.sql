@@ -22,6 +22,17 @@ CREATE TABLE IF NOT EXISTS pages (
     CHECK (updated_at >= created_at)
 );
 
+-- 首次浏览可能早于第一条评论，计数不依赖评论区是否已创建。
+CREATE TABLE IF NOT EXISTS page_views (
+    site_key VARCHAR(100) NOT NULL,
+    article_id VARCHAR(200) NOT NULL,
+    pv BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (site_key, article_id),
+    CHECK (length(trim(site_key)) BETWEEN 1 AND 100),
+    CHECK (length(trim(article_id)) BETWEEN 1 AND 200),
+    CHECK (pv >= 0)
+);
+
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email VARCHAR(254),
@@ -44,6 +55,13 @@ CREATE TABLE IF NOT EXISTS external_identities (
     issuer VARCHAR(1024) NOT NULL,
     subject VARCHAR(255) NOT NULL,
     user_id BIGINT NOT NULL UNIQUE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_avatars (
+    user_id BIGINT PRIMARY KEY NOT NULL,
+    avatar_key VARCHAR(36) NOT NULL UNIQUE,
+    image_data BLOB NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -98,6 +116,12 @@ CREATE INDEX IF NOT EXISTS idx_comments_page_root
     ON comments(page_id, root_id);
 CREATE INDEX IF NOT EXISTS idx_comments_status_time
     ON comments(status, created_at, id);
+
+CREATE TABLE IF NOT EXISTS guest_avatars (
+    comment_id VARCHAR(36) PRIMARY KEY NOT NULL,
+    image_data BLOB NOT NULL,
+    FOREIGN KEY (comment_id) REFERENCES comments(id) ON DELETE CASCADE
+);
 
 CREATE TABLE IF NOT EXISTS comment_numbers (
     public_id INTEGER PRIMARY KEY AUTOINCREMENT,

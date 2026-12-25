@@ -4,17 +4,23 @@ Nightcord 使用 Java 21、Spring Boot 和 MyBatis-Plus 实现。原生接口和
 
 ## 源码分层
 
-[`com.nightcord`](src/main/java/com/nightcord) 按技术职责分包。以评论为例，查看前端协议从 `controller` 下的 `ArtalkController`、`WalineController` 或 `TwikooController` 开始，修改共用审核规则则从 `service` 下的 `CommentService` 开始。
+[`io.github.aaaasssddf.nightcord`](src/main/java/io/github/aaaasssddf/nightcord) 按技术职责分包。评论查询、发布、管理分别通过 `CommentQueries`、`CommentPublisher`、`CommentModeration` 调用。修改审核状态或置顶规则时查看 `CommentEntity`，修改版本检查和持久化流程时查看 `CommentModerationService`。这几个对象的分工见[服务协作类图](中期展示说明.md#同一层的对象如何协作)。
+
+查看完整结构可打开 [UML 总图](docs/uml/nightcord.svg) 或[展开字段与方法的类图](docs/uml/nightcord-members.svg)。用本地浏览器打开[交互式类图](docs/uml/nightcord.html)，可以搜索类名、切换「仅同层」和「仅跨层」，点击连线查看引用位置。编辑 [PlantUML 源文件](docs/uml/nightcord.puml) 时，可以用文件开头的 `$view` 选择层或包，用 `$members` 控制是否展开成员。
 
 | 包 | 职责 |
 | --- | --- |
 | `filter`、`security` | 过滤器处理请求和登录回调，认证策略解析身份，`CurrentAccount` 读取当前用户 |
 | `controller` | 接收 HTTP 请求，转换前端协议和导入格式，处理异常响应 |
 | `service` | 执行评论、附件、导入、用户和会话业务，划定事务边界 |
-| `repository`、`repository.sql` | 前者定义仓储接口，后者用 MyBatis-Plus 或 JDBC 实现数据访问 |
-| `mapper`、`storage` | Mapper 访问关系数据库，存储策略读写附件文件 |
+| `repository`、`repository.sql` | 前者按读写职责定义仓储接口，后者组合 MyBatis-Plus 映射操作并转换查询结果 |
+| `mapper`、`storage` | Mapper 负责数据映射和自定义 SQL，部分 Mapper 直接实现仓储接口。存储策略只读写附件内容 |
 | `entity`、`dto` | 定义业务实体与身份模型，以及请求、响应和查询结果 |
 | `config`、`exception`、`util` | 提供应用配置、业务异常和通用工具 |
+
+查询、发布和审核分别依赖 `CommentReadRepository`、`CommentWriteRepository` 和 `ModerationRepository`。三者目前共享一个 SQL 实现。账号管理、身份绑定和会话也分别使用独立接口。附件仓储只处理元数据，上传凭据、评论版本和文件内容各有独立接口。具体依赖见[持久层分工](中期展示说明.md#持久层分工)。
+
+业务仓储统一通过 MyBatis-Plus 访问数据库。单表增删改查优先使用 `BaseMapper` 和类型安全的条件构造器。联表查询、联合主键、递归查询和按数据库区分的语句放在 Mapper 注解或 XML 中。旧库升级时，`CommentSchemaUpgrade` 和 `IdentitySchemaUpgrade` 仍通过 JDBC 读取表结构、检查索引并控制迁移事务。
 
 ## 本地运行
 
@@ -44,9 +50,15 @@ python -m http.server 18089 --bind 127.0.0.1 --directory docs/demo
 
 评论者可以使用 **OAuth 2.0、OpenID Connect（OIDC）或游客**。默认只启用游客评论。Nightcord 不提供本地邮箱注册、密码登录或密码重置。管理页的 HTTP Basic 凭据独立保留，供站点维护使用。
 
-已提供 `github`、`google` 和 `oidc` 三份可选配置。将所需配置与数据库配置一同启用，例如 `SPRING_PROFILES_ACTIVE=sqlite,github,google`。在服务端提供对应平台的凭据，并把回调地址登记到平台。具体步骤见 [外部登录配置](docs/accounts.md)。
+已提供 `github`、[QQ 互联](docs/accounts.md#qq-互联网站登录)（`qq`）、`google` 和 `oidc` 四份可选配置。将所需配置与数据库配置一同启用，例如 `SPRING_PROFILES_ACTIVE=sqlite,github,qq`。在服务端提供对应平台的凭据，并把回调地址登记到平台。具体步骤见 [外部登录配置](docs/accounts.md)。
 
-演示页的「评论身份」从 `GET /api/auth/providers` 动态加载已配置的渠道。登录后用「用 Nightcord 发布评论」发评，附件可选。示例只在页面内存中保留会话令牌，刷新或切换组件后需重新登录。三个原版组件自带的表单仍使用游客模式。
+演示页的「评论身份」从 `GET /api/auth/providers` 动态加载已配置的渠道。登录后用「用 Nightcord 发布评论」发评，附件可选。此表单只在页面内存中保留会话令牌，刷新或切换组件后需重新登录。
+
+Artalk 使用[官方登录插件](docs/accounts.md#artalk-评论框登录)，Waline 使用[登录方式选择页](docs/accounts.md#waline-评论框登录)。配置外部渠道并将博客来源加入白名单后，两个评论框分别保存登录状态。Waline 也可以直接填昵称发游客评论。Twikoo 自带表单仍使用游客模式。
+
+使用 GitHub 或 QQ 登录时，Nightcord 会[同步头像](docs/accounts.md#平台头像)。登录用户和历史评论都使用本站缓存的缩略图。更新前已登录的用户需要重新登录一次。
+
+Artalk 游客可点击昵称旁的「头像」[选择本地图片](docs/accounts.md#游客头像)。头像随评论审核，刷新页面后需重新选择。未选择时沿用默认头像。
 
 原生、Artalk、Waline、Twikoo 四个发布接口均接受 `Authorization: Bearer <token>`。服务端根据登录身份设置作者，忽略请求体内的身份字段。未登录时仍需填写昵称。不同渠道不会因使用相同邮箱而自动合并，旧评论和导入记录也不会按邮箱认领。参见 [认证接口类图](中期展示说明.md#认证接口如何分层)。
 
@@ -77,8 +89,8 @@ curl.exe -u admin -X PATCH "http://127.0.0.1:8080/api/admin/comments/UUID/approv
 
 | 已验证前端 | 组件配置 | 后端入口 |
 | --- | --- | --- |
-| [Artalk 2.11.0](https://artalk.js.org/guide/frontend/config.html) | `server: base, site: 'Twilight', pageKey: commentId` | `/api/v2/conf`、`/api/v2/comments`、评论详情与计数 |
-| [Waline 3.18.0](https://waline.js.org/reference/client/props.html) | `serverURL: base + '/waline/Twilight', path: commentId, login: 'disable'` | `/waline/{site}/api/comment` |
+| [Artalk 2.11.0](https://artalk.js.org/guide/frontend/config.html) | `server: base, site: 'Twilight', pageKey: commentId` | 登录渠道、用户资料、退出、评论列表、发布、详情与计数 |
+| [Waline 3.18.0](https://waline.js.org/reference/client/props.html) | `serverURL: base + '/waline/Twilight', path: commentId`，社交登录按[接入说明](docs/accounts.md#waline-评论框登录)启用 | `/waline/{site}/api/comment`、`/waline/{site}/ui/login` |
 | [Twikoo 1.6.44](https://twikoo.js.org/frontend.html) | `envId: base + '/api/twikoo/Twilight', path: commentId` | `POST /api/twikoo/{site}` |
 
 - Waline 也可将 `serverURL` 设为 `base`，使用 `/api/comment`。Twikoo 可用 `base + '/api/twikoo'`。省略站点时默认取 `NIGHTCORD_DEFAULT_SITE`，初始值为 `Twilight`。
@@ -86,7 +98,29 @@ curl.exe -u admin -X PATCH "http://127.0.0.1:8080/api/admin/comments/UUID/approv
 - 原生接口支持 `GET`、`POST /api/sites/{siteKey}/pages/{articleId}/comments`。含斜杠的文章标识请使用 `/api/sites/{siteKey}/comments?articleId=%2Fposts%2Fexample`。
 - 兼容接口支持匿名文本评论、同文章回复、置顶、时间排序、分页和评论计数。每次可请求 1 至 100 条主评论，回复随主评论一起返回。Artalk 的 `flat_mode=true` 按单条评论分页。Twikoo 用 `before` 加载更早的评论，首页额外返回置顶项，翻页边界上同毫秒的评论一起返回。
 - 只允许回复已通过审核的评论。Artalk 的 `/api/v2/user` 按 Bearer 会话返回本人资料或游客状态，通知列表暂为空。Twikoo 提交的 HTML 提取为文本，Waline 和 Twikoo 展示转义后的内容。不同客户端的富文本显示可能不同。
-- 上传使用 Nightcord 原生接口。尚未实现第三方组件自带的上传协议、登录、通知投递、点赞和热度排序、浏览量、RSS 或第三方管理端。接入示例见 [演示页源码](docs/demo/index.html)。
+- 上传使用 Nightcord 原生接口。尚未实现 Twikoo 的登录界面适配、第三方组件自带的上传协议、通知投递、点赞和热度排序、RSS 或第三方管理端。接入示例见 [演示页源码](docs/demo/index.html)。
+
+### 文章浏览量与站点总量
+
+三个组件共用 `PageViewService`。只要站点名和文章标识相同，切换组件后就会接着计数。路径大小写和末尾斜杠需要保持一致。还没有评论的文章也能统计。
+
+| 前端 | Volantis 的显示开关 | 上报一次浏览 | 只读查询 |
+| --- | --- | --- | --- |
+| Waline | `comments.waline.pageview: true` | `POST /waline/{site}/api/article`，使用 `type=time` 和 `action=inc` | 同一路径的 GET，按 `path` 顺序返回计数 |
+| Artalk | `comments.artalk.visitor: true`，保留客户端默认的 `pvAdd: true` | `POST /api/v2/pages/pv` | `GET /api/v2/stats/page_pv` 或评论列表的 `page.pv` |
+| Twikoo | `comments.twikoo.visitor: true` | `POST /api/twikoo/{site}` 的 `COUNTER_GET` 事件 | 使用原生 GET 接口 |
+
+Volantis 的文章信息栏需要包含 `counter`。让当前评论组件负责上报即可，重复调用原生 POST 会多计一次。Twikoo 1.6.44 在 `localhost`、`127.0.0.1` 和 `0.0.0.0` 跳过统计，[本地演示页](docs/demo/index.html)在这些地址单独上报一次。
+
+原生接口都返回 `{"pv":数字}`，例如文章标识为 `/posts/example/` 时可以使用以下请求。
+
+| 请求 | 作用 |
+| --- | --- |
+| `GET /api/sites/Twilight/views?articleId=%2Fposts%2Fexample%2F` | 查询单篇文章，未访问过返回 0 |
+| `POST /api/sites/Twilight/views?articleId=%2Fposts%2Fexample%2F` | 增加 1，返回本次累加后的值 |
+| `GET /api/sites/Twilight/views` | 查询该站点所有已上报页面的浏览量之和 |
+
+浏览量（PV）按成功上报次数累计。刷新文章会再次计数，获取评论、分页、排序和批量查询均不增加计数。未加载统计组件的页面不会自动计入站点总量。计数表只保存站点、文章标识和累计值，不区分独立访客，也不对重复上报去重。旧评论不会生成历史浏览量。
 
 ## MySQL 与 PostgreSQL
 
@@ -108,4 +142,4 @@ $env:DB_INIT_MODE = 'always'
 
 ## 验证范围
 
-`mvnw.cmd test` 通过内存 SQLite、独立临时目录和本机模拟授权服务测试 OAuth、OIDC、游客、权限隔离、四种发布接口、审核、分页、附件、事务、导入和旧库升级。测试不需要真实平台凭据。另在 MySQL 8.0.44、PostgreSQL 18.4 临时库执行过身份表升级和 JDBC 会话验证。
+`mvnw.cmd test` 通过内存 SQLite、独立临时目录和本机模拟授权服务测试 OAuth、OIDC、游客、权限隔离、四种发布接口、审核、分页、附件、事务、导入和旧库升级。测试不需要真实平台凭据。账号、附件和历史导入仓储分别由 `AccountRepositoryTest`、`AttachmentRepositoryTest` 和 `ImportRepositoryTest` 覆盖。

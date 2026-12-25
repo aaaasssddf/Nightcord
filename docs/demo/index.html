@@ -33,7 +33,7 @@
 <body>
 <main>
   <header>
-    <small>NIGHTCORD / TWILIGHT</small>
+    <small>NIGHTCORD / TWILIGHT · <span id="views">…</span> 次浏览</small>
     <h1>一篇文章，三种评论组件</h1>
     <p>三个组件共用文章 <code>/nightcord-demo</code>。新评论审核通过后，刷新或切换组件即可查看。</p>
     <nav aria-label="选择评论组件">
@@ -45,7 +45,7 @@
   <p id="error" role="alert"></p>
   <details id="account">
     <summary>评论身份 · <span id="identity">游客</span></summary>
-    <p>下方 Nightcord 表单可以直接用游客昵称评论。第三方登录只在当前页面有效，三个组件自带的评论框始终使用游客身份。</p>
+    <p>这里的登录状态仅供 Nightcord 表单在当前页面使用。Artalk 和 Waline 评论框支持独立登录或游客评论，Twikoo 评论框使用游客身份。</p>
     <fieldset id="providers" aria-label="第三方登录方式"></fieldset>
     <button type="button" id="cancel-login" hidden>取消登录</button>
     <button type="button" id="logout" hidden>退出登录</button>
@@ -98,6 +98,16 @@
     providers.hidden = !!session
     logout.hidden = !session
     identity.textContent = session ? '已登录 · ' + session.user.nickname : '游客 · 可使用第三方登录'
+    const avatar = session?.user.avatarUrl
+    if (typeof avatar === 'string' && /^\/api\/avatars\/[0-9a-f-]{36}$/.test(avatar)) {
+      const image = document.createElement('img')
+      image.alt = ''
+      image.referrerPolicy = 'no-referrer'
+      image.style.cssText = 'width:24px;height:24px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px'
+      image.onerror = () => image.remove()
+      image.src = server + avatar
+      identity.prepend(image)
+    }
     if (draft) finish('评论身份已切换，之前的评论已保留，未继续上传附件。')
     nickname.value = session?.user.nickname || ''
     nickname.setAttribute('aria-label', session ? '登录昵称' : '游客昵称')
@@ -126,6 +136,14 @@
         button.type = 'button'
         const name = typeof entry.name === 'string' && entry.name.trim() || entry.id
         button.textContent = '使用 ' + name + ' 登录'
+        if (entry.id === 'qq') {
+          const icon = document.createElement('img')
+          icon.src = server + '/artalk/icons/qq-login.png'
+          icon.width = icon.height = 16
+          icon.alt = ''
+          icon.style.cssText = 'vertical-align:middle;margin-right:6px'
+          button.prepend(icon)
+        }
         button.title = entry.protocol
         button.onclick = () => startLogin(entry.loginUrl)
         providers.append(button)
@@ -188,7 +206,9 @@
       const user = await response.json()
       if (typeof user?.nickname !== 'string' || !user.nickname.trim()) throw new Error()
       setSession({ token, user })
-      report(authMessage, '登录成功，可在下方发布评论。')
+      report(authMessage, user.authProvider === 'qq'
+        ? '欢迎使用 QQ 登录。评论会公开显示昵称，请确认后再发布。'
+        : '登录成功，可在下方发布评论。')
     } catch {
       report(authMessage, '未能确认登录身份，请重试。', true)
     } finally {
@@ -261,13 +281,13 @@
   const clients = {
     artalk: {
       path: 'artalk/dist/Artalk.js', style: 'artalk/dist/Artalk.css',
-      start: () => Artalk.init({ el, server, site: 'Twilight', pageKey: key, locale: 'zh-CN' })
+      start: () => Artalk.init({ el, server, site: 'Twilight', pageKey: key, pvEl: '#views', locale: 'zh-CN' })
     },
     waline: {
       path: '@waline/client/dist/waline.umd.js', style: '@waline/client/dist/waline.css',
       start: () => Waline.init({ el, serverURL: server + '/waline/Twilight', path: key, lang: 'zh-CN',
-        login: 'disable', noRss: true, emoji: false, search: false, imageUploader: false,
-        reaction: false, pageview: false, comment: false })
+        login: 'enable', noRss: true, emoji: false, search: false, imageUploader: false,
+        reaction: false, pageview: true, comment: false })
     },
     twikoo: {
       path: 'twikoo/dist/twikoo.all.min.js',
@@ -277,6 +297,25 @@
   const requested = new URLSearchParams(location.search).get('client')
   const name = Object.hasOwn(clients, requested) ? requested : 'artalk'
   const client = clients[name]
+  const views = document.querySelector('#views')
+  if (name === 'twikoo') {
+    // Twikoo 在本机地址跳过统计，此时仅由演示页上报一次。
+    if (['localhost', '127.0.0.1', '0.0.0.0'].includes(location.hostname)) {
+      post('/api/sites/Twilight/views?articleId=' + encodeURIComponent(key))
+        .then(response => response.json())
+        .then(({ pv }) => { views.textContent = pv ?? '—' })
+        .catch(() => { views.textContent = '—' })
+    } else {
+      views.id = 'twikoo_visitors'
+    }
+  }
+  if (name === 'waline') {
+    views.className = 'waline-pageview-count'
+    const sessionScript = document.createElement('script')
+    sessionScript.src = server + '/waline/session.js'
+    sessionScript.dataset.site = 'Twilight'
+    document.head.append(sessionScript)
+  }
   document.querySelector('nav a[href="?client=' + name + '"]').setAttribute('aria-current', 'page')
   if (client.style) {
     const link = document.createElement('link')

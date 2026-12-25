@@ -21,6 +21,17 @@ CREATE TABLE IF NOT EXISTS pages (
     CHECK (updated_at >= created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
+-- 首次浏览可能早于第一条评论，计数不依赖评论区是否已创建。
+CREATE TABLE IF NOT EXISTS page_views (
+    site_key VARCHAR(100) NOT NULL,
+    article_id VARCHAR(200) NOT NULL,
+    pv BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (site_key, article_id),
+    CHECK (char_length(trim(site_key)) BETWEEN 1 AND 100),
+    CHECK (char_length(trim(article_id)) BETWEEN 1 AND 200),
+    CHECK (pv >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(254),
@@ -43,6 +54,13 @@ CREATE TABLE IF NOT EXISTS external_identities (
     issuer VARCHAR(1024) NOT NULL,
     subject VARCHAR(255) NOT NULL,
     user_id BIGINT NOT NULL UNIQUE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS user_avatars (
+    user_id BIGINT PRIMARY KEY NOT NULL,
+    avatar_key VARCHAR(36) NOT NULL UNIQUE,
+    image_data MEDIUMBLOB NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
@@ -93,6 +111,12 @@ CREATE TABLE IF NOT EXISTS comments (
     CHECK (updated_at >= created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
+
+CREATE TABLE IF NOT EXISTS guest_avatars (
+    comment_id VARCHAR(36) PRIMARY KEY NOT NULL,
+    image_data MEDIUMBLOB NOT NULL,
+    FOREIGN KEY (comment_id) REFERENCES comments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 CREATE TABLE IF NOT EXISTS comment_numbers (
     public_id BIGINT AUTO_INCREMENT PRIMARY KEY,
