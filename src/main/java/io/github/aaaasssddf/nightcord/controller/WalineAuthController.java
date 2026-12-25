@@ -1,5 +1,6 @@
 package io.github.aaaasssddf.nightcord.controller;
 
+import io.github.aaaasssddf.nightcord.adapter.LoginPlatforms;
 import io.github.aaaasssddf.nightcord.security.LoginProviders;
 import io.github.aaaasssddf.nightcord.util.OpaqueTokens;
 import org.springframework.core.io.ClassPathResource;
@@ -22,10 +23,12 @@ import java.nio.charset.StandardCharsets;
 @RestController
 public class WalineAuthController {
     private final LoginProviders providers;
+    private final LoginPlatforms platforms;
     private final String page;
 
-    WalineAuthController(LoginProviders providers) throws IOException {
+    WalineAuthController(LoginProviders providers, LoginPlatforms platforms) throws IOException {
         this.providers = providers;
+        this.platforms = platforms;
         this.page = new ClassPathResource("waline/login.html").getContentAsString(StandardCharsets.UTF_8);
     }
 
@@ -39,17 +42,12 @@ public class WalineAuthController {
         String nonce = OpaqueTokens.generate();
         var buttons = new StringBuilder();
         for (var option : providers.options()) {
-            String icon = switch (option.id()) {
-                case "github", "google" -> option.id() + ".svg";
-                case "qq" -> "qq-login.png";
-                default -> "OIDC".equals(option.protocol()) ? "oidc.svg" : "oauth2.svg";
-            };
-            String label = "qq".equals(option.id()) ? "QQ" : option.name();
+            var button = platforms.button(option);
             String href = origin == null ? "#" : option.loginUrl() + "?client=waline&origin="
                     + URLEncoder.encode(origin, StandardCharsets.UTF_8);
             buttons.append("""
-                    <a data-provider="%s" href="%s"><img src="/artalk/icons/%s" alt="">%s</a>
-                    """.formatted(option.id(), HtmlUtils.htmlEscape(href), icon, HtmlUtils.htmlEscape(label)));
+                    <a data-provider="%s" href="%s"><img src="%s" alt="">%s</a>
+                    """.formatted(option.id(), HtmlUtils.htmlEscape(href), button.icon(), HtmlUtils.htmlEscape(button.name())));
         }
         if (buttons.isEmpty()) buttons.append("<p>暂未开放社交登录，可直接使用游客评论。</p>");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

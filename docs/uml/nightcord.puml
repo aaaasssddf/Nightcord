@@ -3,8 +3,8 @@ left to right direction
 ' Nightcord · io.github.aaaasssddf.nightcord · src/main/java
 ' 此文件可直接编辑，也可用本机 PlantUML 以 UTF-8 编码输出 SVG。
 ' 完整图较大，建议先将 view 改成某一层或包，再打开 members。
-' 层视图可选 layer:web、layer:service、layer:security、layer:data、layer:model、layer:support、layer:external。
-' 包视图用 pkg: 加包名，例如 pkg:repository.sql、pkg:filter，根包用 pkg:root。
+' 层视图可选 layer:web、layer:adapter、layer:service、layer:security、layer:data、layer:model、layer:support、layer:external。
+' 包视图用 pkg: 加包名，例如 pkg:adapter、pkg:repository.sql、pkg:filter，根包用 pkg:root。
 ' view 仅显示选区内的类型和关系。跨层关系用 all 查看。其余开关为 1 开启、0 关闭。
 !$view = "all"
 !$members = 0
@@ -45,13 +45,13 @@ hide empty members
 legend bottom
   <color:#345D9B>同层</color>   /   <color:#B45626>跨层</color>    ·    实线空心三角为继承，虚线空心三角为实现
   实线箭头为字段关联，虚线箭头为使用依赖，圈加号标记嵌套类型的宿主
-  C 类   ·   I 接口   ·   E 枚举   ·   <<record>> 记录
+  C 类   ·   I 接口   ·   E 枚举   ·   A 注解   ·   <<record>> 记录
 !if $members
   + 公开   ·   - 私有   ·   ~ 包内   ·   # 受保护   ·   下划线为静态成员
 !endif
 endlegend
 
-' 项目具名类型 157 个，外部父类型 6 个。不展开外部成员、匿名类及编译器生成的方法。
+' 项目具名类型 177 个，外部父类型 7 个。不展开外部成员、匿名类及编译器生成的方法。
 ' 类型名以包为单位显示，嵌套类型保留宿主名。每条连线旁的源码注释提供引用依据。
 
 ' ─── 根包  /  启动与基础支持 ───
@@ -96,7 +96,7 @@ package "config  /  启动与基础支持" as P_config #F3F5F8 {
   class "SecurityConfig" as config_SecurityConfig {
     - {static} READ : String[]
     - {static} WRITE : String[]
-    + securityFilterChain(http : HttpSecurity, sessions : SessionService, authService : AuthService, providers : LoginProviders, json : ObjectMapper, perMinute : int, origins : List<String>) : SecurityFilterChain
+    + securityFilterChain(http : HttpSecurity, sessions : SessionService, authService : AuthService, providers : LoginProviders, json : ObjectMapper, frontends : FrontendAdapters, clients : OAuthClientAdapters, perMinute : int, origins : List<String>) : SecurityFilterChain
   }
 }
 !endif
@@ -112,11 +112,12 @@ package "filter  /  认证与请求过滤" as P_filter #EEF9F8 {
     ~ AuthRateLimit(limit : int)
     ~ check(address : String) : void
   }
-  ' BearerAuthenticationFilter.java · 18  public
+  ' BearerAuthenticationFilter.java · 19  public
   class "BearerAuthenticationFilter" as filter_BearerAuthenticationFilter {
     - {static} BEARER : Pattern
     - sessions : SessionService
-    + BearerAuthenticationFilter(sessions : SessionService)
+    - frontends : FrontendAdapters
+    + BearerAuthenticationFilter(sessions : SessionService, frontends : FrontendAdapters)
     # shouldNotFilter(request : HttpServletRequest) : boolean
     # doFilterInternal(request : HttpServletRequest, response : HttpServletResponse, chain : FilterChain) : void
     + {static} unauthorized(response : HttpServletResponse) : void
@@ -132,15 +133,13 @@ package "filter  /  认证与请求过滤" as P_filter #EEF9F8 {
     - providers : LoginProviders
     - limit : AuthRateLimit
     - json : ObjectMapper
-    - {static} NATIVE_CALLBACK : String
-    - {static} ARTALK_CALLBACK : String
-    + ExternalLoginFlow(auth : AuthService, providers : LoginProviders, perMinute : int, json : ObjectMapper)
+    - frontends : FrontendAdapters
+    + ExternalLoginFlow(auth : AuthService, providers : LoginProviders, perMinute : int, json : ObjectMapper, frontends : FrontendAdapters)
     # doFilterInternal(request : HttpServletRequest, response : HttpServletResponse, chain : FilterChain) : void
     + saveAuthorizationRequest(authorization : OAuth2AuthorizationRequest, request : HttpServletRequest, response : HttpServletResponse) : void
     + loadAuthorizationRequest(request : HttpServletRequest) : OAuth2AuthorizationRequest
     + removeAuthorizationRequest(request : HttpServletRequest, response : HttpServletResponse) : OAuth2AuthorizationRequest
     + success(request : HttpServletRequest, response : HttpServletResponse, result : Authentication) : void
-    - walineCallback(login : SessionService.Login, origin : String) : String
     - matchesProtocol(token : OAuth2AuthenticationToken) : boolean
     + failure(request : HttpServletRequest, response : HttpServletResponse, failure : AuthenticationException) : void
     - clearTemporarySession(request : HttpServletRequest) : void
@@ -189,7 +188,8 @@ package "security  /  认证与请求过滤" as P_security #EEF9F8 {
     - origins : List<String>
     ~ LoginProviders(registrations : ObjectProvider<ClientRegistrationRepository>, origins : List<String>)
     + options() : List<LoginProviders.Option>
-    - {static} missing(value : String) : boolean
+    ~ {static} checkRegistrationId(id : String) : void
+    ~ {static} isOidc(client : ClientRegistration) : boolean
     + allowsOrigin(origin : String) : boolean
     + clients() : ClientRegistrationRepository
   }
@@ -200,6 +200,24 @@ package "security  /  认证与请求过滤" as P_security #EEF9F8 {
     - protocol : String
     - loginUrl : String
   }
+  ' OAuthClientAdapter.java · 10  public abstract
+  interface "OAuthClientAdapter" as security_OAuthClientAdapter {
+    + registrationId() : String
+    + validate(client : ClientRegistration) : void
+    + usePkce() : boolean
+    + exchange(grant : OAuth2AuthorizationCodeGrantRequest) : OAuth2AccessTokenResponse
+    + loadUser(request : OAuth2UserRequest) : OAuth2User
+  }
+  ' OAuthClientAdapters.java · 20  public final
+  class "OAuthClientAdapters" as security_OAuthClientAdapters {
+    - active : Map<String, OAuthClientAdapter>
+    - tokens : RestClientAuthorizationCodeTokenResponseClient
+    - users : DefaultOAuth2UserService
+    + OAuthClientAdapters(adapters : List<OAuthClientAdapter>, registrations : Optional<ClientRegistrationRepository>)
+    + usePkce(registrationId : String) : boolean
+    + exchange(grant : OAuth2AuthorizationCodeGrantRequest) : OAuth2AccessTokenResponse
+    + loadUser(request : OAuth2UserRequest) : OAuth2User
+  }
   ' OAuthProvider.java · 8  public abstract
   interface "OAuthProvider" as security_OAuthProvider {
     + supports(token : OAuth2AuthenticationToken) : boolean
@@ -208,24 +226,31 @@ package "security  /  认证与请求过滤" as P_security #EEF9F8 {
   interface "OidcProvider" as security_OidcProvider {
     + supports(token : OAuth2AuthenticationToken) : boolean
   }
-  ' QqOAuthClient.java · 25  public final
+  ' QqOAuthClient.java · 27  public final
   class "QqOAuthClient" as security_QqOAuthClient {
     + {static} REGISTRATION_ID : String
     - {static} JSON : ObjectMapper
     - {static} TIMEOUT : Duration
-    - http : HttpClient
+    + registrationId() : String
+    + validate(client : ClientRegistration) : void
+    - {static} missing(value : String) : boolean
+    + usePkce() : boolean
     + exchange(grant : OAuth2AuthorizationCodeGrantRequest) : OAuth2AccessTokenResponse
     + loadUser(request : OAuth2UserRequest) : OAuth2User
     - get(uri : URI) : JsonNode
     - {static} requiredText(object : JsonNode, field : String) : String
     - {static} invalidResponse() : OAuth2AuthenticationException
   }
+  ' QqOAuthClient.java · 34  private static
+  class "QqOAuthClient.ClientHolder" as security_QqOAuthClient_ClientHolder {
+    - {static} HTTP : HttpClient
+  }
 }
 !endif
 
-' ─── controller  /  接口与协议适配 ───
+' ─── controller  /  接口与控制器 ───
 !if $shown("web", "controller")
-package "controller  /  接口与协议适配" as P_controller #F1F6FF {
+package "controller  /  接口与控制器" as P_controller #F1F6FF {
   ' AdminCommentController.java · 16  public
   class "AdminCommentController" as controller_AdminCommentController {
     - moderation : CommentModeration
@@ -263,7 +288,7 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     + handleCommentException(exception : CommentException) : ResponseEntity<ErrorResponse>
     + handleBadRequest(exception : Exception) : ResponseEntity<ErrorResponse>
   }
-  ' ArtalkAuthController.java · 32  public
+  ' ArtalkAuthController.java · 33  public
   class "ArtalkAuthController" as controller_ArtalkAuthController {
     - {static} AUTH_PLUGIN : String
     - {static} SESSION_PLUGIN : String
@@ -271,7 +296,8 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - accounts : AccountService
     - sessions : SessionService
     - frontendSupport : FrontendSupport
-    ~ ArtalkAuthController(providers : LoginProviders, accounts : AccountService, sessions : SessionService, frontendSupport : FrontendSupport)
+    - platforms : LoginPlatforms
+    ~ ArtalkAuthController(providers : LoginProviders, accounts : AccountService, sessions : SessionService, frontendSupport : FrontendSupport, platforms : LoginPlatforms)
     - loginOrigin(request : HttpServletRequest) : String
     + config(request : HttpServletRequest) : Map<String, Object>
     + methods(request : HttpServletRequest) : Map<String, Object>
@@ -283,27 +309,28 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     + mergeCheck() : Map<String, ?>
     + logout(authorization : String) : void
   }
-  ' ArtalkAuthController.java · 73  public static final
+  ' ArtalkAuthController.java · 76  public static final
   class "ArtalkAuthController.Method" as controller_ArtalkAuthController_Method <<record>> {
     - name : String
     - label : String
     - icon : String
     - path : String
   }
-  ' ArtalkAuthController.java · 127  public static final
+  ' ArtalkAuthController.java · 123  public static final
   class "ArtalkAuthController.Profile" as controller_ArtalkAuthController_Profile <<record>> {
     - name : String
     - link : String
     - email : String
   }
-  ' ArtalkController.java · 29  public
+  ' ArtalkController.java · 30  public
   class "ArtalkController" as controller_ArtalkController {
     - {static} DATE : DateTimeFormatter
     - comments : CommentQueries
     - publisher : CommentPublisher
     - views : PageViewService
     - frontend : FrontendSupport
-    + ArtalkController(comments : CommentQueries, publisher : CommentPublisher, views : PageViewService, frontend : FrontendSupport)
+    - badges : AuthBadgeResolver
+    + ArtalkController(comments : CommentQueries, publisher : CommentPublisher, views : PageViewService, frontend : FrontendSupport, badges : AuthBadgeResolver)
     + notifications() : Map<String, ?>
     + detail(id : long) : ResponseEntity<?>
     + list(pageKey : String, name : String, offset : long, limit : int, flat : boolean, sort : String) : Map<String, Object>
@@ -313,7 +340,7 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     + counts(name : String, keys : String) : Map<String, ?>
     - render(c : CommentView, media : FrontendSupport.Media) : ArtalkController.Comment
   }
-  ' ArtalkController.java · 122  public static final
+  ' ArtalkController.java · 125  public static final
   class "ArtalkController.Comment" as controller_ArtalkController_Comment <<record>> {
     - id : long
     - rid : long
@@ -333,7 +360,7 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - avatar_url : String
     + defaults() : Map<String, ?>
   }
-  ' ArtalkController.java · 118  public static final
+  ' ArtalkController.java · 121  public static final
   class "ArtalkController.Submission" as controller_ArtalkController_Submission <<record>> {
     - siteName : String
     - pageKey : String
@@ -344,7 +371,7 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - rid : long
     - guestAvatar : String
   }
-  ' ArtalkController.java · 116  public static final
+  ' ArtalkController.java · 119  public static final
   class "ArtalkController.Visit" as controller_ArtalkController_Visit <<record>> {
     - siteName : String
     - pageKey : String
@@ -435,10 +462,14 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     ~ one(item : CommentEntity) : CommentResponse
     ~ list(items : List<CommentEntity>) : List<CommentResponse>
   }
-  ' FrontendErrors.java · 16  public
+  ' FrontendErrors.java · 15  public
   class "FrontendErrors" as controller_FrontendErrors {
+    - frontends : FrontendAdapters
+    + FrontendErrors(frontends : FrontendAdapters)
     + invalidRequest(exception : Exception, request : HttpServletRequest) : ResponseEntity<?>
   }
+  ' FrontendProtocol.java · 9  public abstract
+  annotation "FrontendProtocol" as controller_FrontendProtocol
   ' FrontendSupport.java · 20  public
   class "FrontendSupport" as controller_FrontendSupport {
     - defaultSite : String
@@ -479,7 +510,7 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - create(site : String, body : TwikooController.Event) : Map<String, ?>
     - render(c : CommentView, replies : List<TwikooController.Comment>, media : FrontendSupport.Media) : TwikooController.Comment
   }
-  ' TwikooController.java · 77  public static final
+  ' TwikooController.java · 78  public static final
   class "TwikooController.Comment" as controller_TwikooController_Comment <<record>> {
     - id : String
     - pid : String
@@ -498,7 +529,7 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - replies : List<TwikooController.Comment>
     - avatar : String
   }
-  ' TwikooController.java · 75  public static final
+  ' TwikooController.java · 76  public static final
   class "TwikooController.Event" as controller_TwikooController_Event <<record>> {
     - event : String
     - url : String
@@ -512,11 +543,12 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - before : Long
     - limit : Integer
   }
-  ' WalineAuthController.java · 22  public
+  ' WalineAuthController.java · 23  public
   class "WalineAuthController" as controller_WalineAuthController {
     - providers : LoginProviders
+    - platforms : LoginPlatforms
     - page : String
-    ~ WalineAuthController(providers : LoginProviders)
+    ~ WalineAuthController(providers : LoginProviders, platforms : LoginPlatforms)
     + login(referer : String, origin : String) : ResponseEntity<String>
     - referrerOrigin(referrer : String) : String
   }
@@ -534,13 +566,13 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     + recordVisit(site : String, body : WalineController.Article) : WalineController.Response
     - render(c : CommentView, children : List<WalineController.Comment>, media : FrontendSupport.Media) : WalineController.Comment
   }
-  ' WalineController.java · 92  public static final
+  ' WalineController.java · 93  public static final
   class "WalineController.Article" as controller_WalineController_Article <<record>> {
     - path : String
     - type : String
     - action : String
   }
-  ' WalineController.java · 95  public static final
+  ' WalineController.java · 96  public static final
   class "WalineController.Comment" as controller_WalineController_Comment <<record>> {
     - objectId : String
     - pid : String
@@ -557,13 +589,13 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - children : List<WalineController.Comment>
     - avatar : String
   }
-  ' WalineController.java · 94  public static final
+  ' WalineController.java · 95  public static final
   class "WalineController.Response" as controller_WalineController_Response <<record>> {
     - errno : int
     - errmsg : String
     - data : Object
   }
-  ' WalineController.java · 93  public static final
+  ' WalineController.java · 94  public static final
   class "WalineController.Submission" as controller_WalineController_Submission <<record>> {
     - url : String
     - nick : String
@@ -572,6 +604,149 @@ package "controller  /  接口与协议适配" as P_controller #F1F6FF {
     - comment : String
     - pid : String
     - rid : String
+  }
+}
+!endif
+
+' ─── adapter  /  协议与平台适配 ───
+!if $shown("adapter", "adapter")
+package "adapter  /  协议与平台适配" as P_adapter #FFF2F7 {
+  ' ArtalkAdapter.java · 9  public final
+  class "ArtalkAdapter" as adapter_ArtalkAdapter {
+    + id() : String
+    + publicReads() : List<String>
+    + publicResources() : List<String>
+    + publicWrites() : List<String>
+    + accountReads() : List<String>
+    + accountWrites() : List<String>
+    + bearerChallenges() : List<String>
+    + extraHeaders() : List<String>
+    + anonymousConfigReads() : List<String>
+    + expiredSession(read : boolean) : String
+    + loginCallback(login : SessionService.Login, origin : String, json : ObjectMapper) : String
+  }
+  ' AuthBadgeResolver.java · 6  public abstract
+  interface "AuthBadgeResolver" as adapter_AuthBadgeResolver {
+    + badgeForIssuer(issuer : String) : AuthBadge
+  }
+  ' FrontendAdapter.java · 12  public abstract
+  interface "FrontendAdapter" as adapter_FrontendAdapter {
+    + id() : String
+    + publicReads() : List<String>
+    + publicWrites() : List<String>
+    + accountReads() : List<String>
+    + accountWrites() : List<String>
+    + publicResources() : List<String>
+    + extraHeaders() : List<String>
+    + csrfExemptions() : List<String>
+    + anonymousConfigReads() : List<String>
+    + bearerChallenges() : List<String>
+    + expiredSession(read : boolean) : String
+    + invalidRequest(message : String) : ResponseEntity<?>
+    + loginCallback(login : SessionService.Login, origin : String, json : ObjectMapper) : String
+  }
+  ' FrontendAdapters.java · 20  public final
+  class "FrontendAdapters" as adapter_FrontendAdapters {
+    + {static} NATIVE : FrontendAdapter
+    - {static} RESERVED : Pattern
+    - clients : Map<String, FrontendAdapter>
+    - routes : Map<String, FrontendAdapters.Route>
+    - challenges : List<FrontendAdapters.Challenge>
+    - configReads : Set<String>
+    - exemptions : List<String>
+    - headers : List<String>
+    + FrontendAdapters(adapters : List<FrontendAdapter>)
+    - register(method : HttpMethod, paths : List<String>, account : boolean, adapter : FrontendAdapter) : void
+    + paths() : List<String>
+    + requiresAccount(request : HttpServletRequest) : boolean
+    + permitsGuest(request : HttpServletRequest) : boolean
+    + csrfExemptions() : String[]
+    + extraHeaders() : List<String>
+    + ignoresBearer(request : HttpServletRequest) : boolean
+    + bearerChallenge(request : HttpServletRequest) : boolean
+    + forRequest(request : HttpServletRequest) : FrontendAdapter
+    + client(id : String) : FrontendAdapter
+  }
+  ' FrontendAdapters.java · 27  private static final
+  class "FrontendAdapters.Challenge" as adapter_FrontendAdapters_Challenge <<record>> {
+    - matcher : RequestMatcher
+    - adapter : FrontendAdapter
+  }
+  ' FrontendAdapters.java · 25  private static final
+  class "FrontendAdapters.Route" as adapter_FrontendAdapters_Route <<record>> {
+    - path : String
+    - account : boolean
+    - adapter : FrontendAdapter
+    - matcher : RequestMatcher
+  }
+  ' GithubPlatformAdapter.java · 9  public
+  class "GithubPlatformAdapter" as adapter_GithubPlatformAdapter {
+    + badge() : AuthBadge
+    + avatarFields() : List<String>
+    + trustedAvatar(candidate : URI) : URI
+  }
+  ' GooglePlatformAdapter.java · 6  public
+  class "GooglePlatformAdapter" as adapter_GooglePlatformAdapter {
+    + badge() : AuthBadge
+    + issuer() : String
+  }
+  ' LoginPlatformAdapter.java · 9  public abstract
+  interface "LoginPlatformAdapter" as adapter_LoginPlatformAdapter {
+    + badge() : AuthBadge
+    + registrationId() : String
+    + issuer() : String
+    + loginIcon() : String
+    + actionLabel() : String
+    + avatarFields() : List<String>
+    + trustedAvatar(candidate : URI) : URI
+  }
+  ' LoginPlatforms.java · 15  public final
+  class "LoginPlatforms" as adapter_LoginPlatforms {
+    + {static} ICON_ROOT : String
+    - {static} RESERVED : Set<String>
+    - registrations : Map<String, LoginPlatformAdapter>
+    - issuers : Map<String, LoginPlatformAdapter>
+    - badges : Map<String, LoginPlatformAdapter>
+    + LoginPlatforms(adapters : List<LoginPlatformAdapter>)
+    - {static} register(index : Map<String, LoginPlatformAdapter>, key : String, adapter : LoginPlatformAdapter) : void
+    + button(option : LoginProviders.Option) : LoginPlatforms.Button
+    + badgeForIssuer(issuer : String) : AuthBadge
+    + avatarSources(badge : AuthBadge, attributes : Map<String, Object>) : List<URI>
+    - {static} trusted(platform : LoginPlatformAdapter, value : Object) : URI
+    - {static} validAuthority(uri : URI) : boolean
+  }
+  ' LoginPlatforms.java · 41  public static final
+  class "LoginPlatforms.Button" as adapter_LoginPlatforms_Button <<record>> {
+    - name : String
+    - actionLabel : String
+    - icon : String
+  }
+  ' QqPlatformAdapter.java · 10  public
+  class "QqPlatformAdapter" as adapter_QqPlatformAdapter {
+    - {static} HOSTS : Set<String>
+    + badge() : AuthBadge
+    + loginIcon() : String
+    + actionLabel() : String
+    + avatarFields() : List<String>
+    + trustedAvatar(candidate : URI) : URI
+  }
+  ' TwikooAdapter.java · 9  public final
+  class "TwikooAdapter" as adapter_TwikooAdapter {
+    + id() : String
+    + publicWrites() : List<String>
+    + invalidRequest(message : String) : ResponseEntity<?>
+  }
+  ' WalineAdapter.java · 12  public final
+  class "WalineAdapter" as adapter_WalineAdapter {
+    - {static} APIS : List<String>
+    + id() : String
+    + publicResources() : List<String>
+    + publicReads() : List<String>
+    + publicWrites() : List<String>
+    + csrfExemptions() : List<String>
+    + expiredSession(read : boolean) : String
+    + invalidRequest(message : String) : ResponseEntity<?>
+    + loginCallback(login : SessionService.Login, origin : String, json : ObjectMapper) : String
   }
 }
 !endif
@@ -606,12 +781,13 @@ package "service  /  业务服务" as P_service #F6F3FC {
     + findSiteId(siteKey : String) : Optional<String>
     + findPageId(siteKey : String, articleId : String) : Optional<String>
   }
-  ' AttachmentMedia.java · 15  final
-  class "AttachmentMedia" as service_AttachmentMedia {
+  ' AttachmentMedia.java · 17  final
+  class "AttachmentMedia" as service_AttachmentMedia <<record>> {
+    - type : AttachmentType
+    - mediaType : String
     - {static} DETECTOR : Tika
     - {static} MP4_BRANDS : Set<String>
-    - AttachmentMedia()
-    ~ {static} detect(prefix : byte[], size : long) : String
+    ~ {static} detect(prefix : byte[], size : long) : AttachmentMedia
     - {static} hasWebmVideoTrack(prefix : byte[]) : boolean
     - {static} verifyRasterHeader(prefix : byte[]) : void
     - {static} unsupported() : ResponseStatusException
@@ -640,7 +816,7 @@ package "service  /  业务服务" as P_service #F6F3FC {
     - {static} forbidden() : ResponseStatusException
     - {static} notFound() : ResponseStatusException
   }
-  ' AttachmentService.java · 143  public static final
+  ' AttachmentService.java · 147  public static final
   class "AttachmentService.Download" as service_AttachmentService_Download <<record>> {
     - info : AttachmentInfo
     - content : Resource
@@ -683,7 +859,8 @@ package "service  /  业务服务" as P_service #F6F3FC {
     - {static} JPEG : String
     - avatars : AvatarRepository
     - downloader : AvatarDownloader
-    ~ AvatarService(avatars : AvatarRepository, downloader : AvatarDownloader)
+    - platforms : LoginPlatforms
+    ~ AvatarService(avatars : AvatarRepository, downloader : AvatarDownloader, platforms : LoginPlatforms)
     + find(key : UUID) : Optional<byte[]>
     + findVisibleGuest(id : UUID) : Optional<byte[]>
     + findGuestForModeration(id : UUID) : Optional<byte[]>
@@ -995,11 +1172,14 @@ package "repository  /  持久化与存储" as P_repository #FFF6EF {
 ' ─── repository.sql  /  持久化与存储 ───
 !if $shown("data", "repository.sql")
 package "repository.sql  /  持久化与存储" as P_repository_sql #FFF6EF {
-  ' SqlAccountRepository.java · 19
+  ' SqlAccountRepository.java · 20
   class "SqlAccountRepository" as repository_sql_SqlAccountRepository {
     - accounts : AccountMapper
     - sessions : SessionMapper
-    ~ SqlAccountRepository(accounts : AccountMapper, sessions : SessionMapper)
+    - badges : AuthBadgeResolver
+    ~ SqlAccountRepository(accounts : AccountMapper, sessions : SessionMapper, badges : AuthBadgeResolver)
+    - account(user : UserEntity) : Account
+    - member(user : UserEntity) : AuthIdentity.Member
     - {static} identityKey(identity : AuthIdentity.External) : String
     + findIdentity(identity : AuthIdentity.External) : Optional<AuthIdentity.Member>
     + createIdentity(identity : AuthIdentity.External, nickname : String, email : String, website : String) : AuthIdentity.Member
@@ -1165,16 +1345,24 @@ package "mapper  /  持久化与存储" as P_mapper #FFF6EF {
 ' ─── storage  /  持久化与存储 ───
 !if $shown("data", "storage")
 package "storage  /  持久化与存储" as P_storage #FFF6EF {
-  ' AttachmentStorage.java · 9  public abstract
+  ' AttachmentStorage.java · 13  public abstract
   interface "AttachmentStorage" as storage_AttachmentStorage {
+    + supportedTypes() : Set<AttachmentType>
     + save(id : UUID, data : InputStream, size : long) : void
     + open(id : UUID) : Resource
     + delete(id : UUID) : void
   }
+  ' AttachmentStorageAdapter.java · 14  public abstract
+  annotation "AttachmentStorageAdapter" as storage_AttachmentStorageAdapter {
+    + type() : String
+    + matchIfMissing() : boolean
+  }
   ' LocalAttachmentStorage.java · 21  public
   class "LocalAttachmentStorage" as storage_LocalAttachmentStorage {
+    - {static} SUPPORTED_TYPES : Set<AttachmentType>
     - root : Path
     + LocalAttachmentStorage(root : String)
+    + supportedTypes() : Set<AttachmentType>
     - path(id : UUID) : Path
     + save(id : UUID, data : InputStream, size : long) : void
     + open(id : UUID) : Resource
@@ -1216,17 +1404,27 @@ package "entity  /  实体与数据传输" as P_entity #EFF9F5 {
     + getByteSize() : long
     + getCreatedAt() : long
   }
-  ' AuthBadge.java · 8  public final
-  enum "AuthBadge" as entity_AuthBadge {
-    + GITHUB
-    + GOOGLE
-    + QQ
-    + OAUTH2
-    + OIDC
-    + GUEST
-    + UNKNOWN
+  ' AttachmentType.java · 4  public final
+  enum "AttachmentType" as entity_AttachmentType {
+    + IMAGE
+    + AUDIO
+    + VIDEO
+    + DOCUMENT
+    + ARCHIVE
+  }
+  ' AuthBadge.java · 6  public final
+  class "AuthBadge" as entity_AuthBadge <<record>> {
+    - code : String
+    - name : String
+    + {static} GITHUB : AuthBadge
+    + {static} GOOGLE : AuthBadge
+    + {static} QQ : AuthBadge
+    + {static} OAUTH2 : AuthBadge
+    + {static} OIDC : AuthBadge
+    + {static} GUEST : AuthBadge
+    + {static} UNKNOWN : AuthBadge
+    + AuthBadge(code : String, name : String)
     + code() : String
-    + {static} fromIssuer(issuer : String) : AuthBadge
   }
   ' AuthIdentity.java · 7  public abstract sealed
   interface "AuthIdentity" as entity_AuthIdentity <<sealed>> {
@@ -1365,8 +1563,8 @@ package "entity  /  实体与数据传输" as P_entity #EFF9F5 {
     - issuer : String
     - avatarKey : String
     + {static} create(nickname : String, email : String, website : String, now : long) : UserEntity
-    + toAccount() : Account
-    + toMember() : AuthIdentity.Member
+    + toAccount(badge : AuthBadge) : Account
+    + getIssuer() : String
     + getId() : Long
     + getNickname() : String
     + getWebsite() : String
@@ -1463,7 +1661,7 @@ package "dto  /  实体与数据传输" as P_dto #EFF9F5 {
     - count : long
     - roots : long
   }
-  ' CommentView.java · 6  public final
+  ' CommentView.java · 7  public final
   class "CommentView" as dto_CommentView <<record>> {
     - id : String
     - parentId : String
@@ -1483,7 +1681,7 @@ package "dto  /  实体与数据传输" as P_dto #EFF9F5 {
     - issuer : String
     - imported : boolean
     - avatarKey : String
-    + authProvider() : AuthBadge
+    + authProvider(badges : AuthBadgeResolver) : AuthBadge
     + pending() : boolean
   }
   ' CommentWindow.java · 3  public final
@@ -1527,13 +1725,10 @@ package "exception  /  启动与基础支持" as P_exception #F3F5F8 {
 ' ─── util  /  启动与基础支持 ───
 !if $shown("support", "util")
 package "util  /  启动与基础支持" as P_util #F3F5F8 {
-  ' AvatarUrls.java · 12  public final
+  ' AvatarUrls.java · 3  public final
   class "AvatarUrls" as util_AvatarUrls {
-    - {static} QQ_HOSTS : Set<String>
     - AvatarUrls()
     + {static} path(key : String) : String
-    + {static} sources(provider : AuthBadge, attributes : Map<String, Object>) : List<URI>
-    - {static} trusted(provider : AuthBadge, value : Object) : URI
   }
   ' OpaqueTokens.java · 11  public final
   class "OpaqueTokens" as util_OpaqueTokens {
@@ -1552,6 +1747,8 @@ package "util  /  启动与基础支持" as P_util #F3F5F8 {
 package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F7 {
   ' org.springframework.beans.factory.InitializingBean
   interface "InitializingBean" as org_springframework_beans_factory_InitializingBean
+  ' java.lang.annotation.Annotation
+  interface "Annotation" as java_lang_annotation_Annotation
   ' java.security.Principal
   interface "Principal" as java_security_Principal
   ' java.lang.RuntimeException
@@ -1565,7 +1762,7 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
 }
 !endif
 
-' ─── 继承 · 22 ───
+' ─── 继承 · 24 ───
 !if $shown("security", "filter") && $shown("external", "external") && $cross
   ' extends:OncePerRequestFilter
   filter_BearerAuthenticationFilter -[#B45626]-|> org_springframework_web_filter_OncePerRequestFilter
@@ -1579,6 +1776,10 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   security_OAuthProvider -[#345D9B]-|> security_AuthProvider
   ' extends:AuthProvider<OAuth2AuthenticationToken, AuthIdentity.External>
   security_OidcProvider -[#345D9B]-|> security_AuthProvider
+!endif
+!if $shown("web", "controller") && $shown("external", "external") && $cross
+  ' extends:Annotation
+  controller_FrontendProtocol -[#B45626]-|> java_lang_annotation_Annotation
 !endif
 !if $shown("service", "service")
   ' extends:ArticleLookup
@@ -1618,6 +1819,10 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   ' extends:BaseMapper<SiteEntity>
   mapper_SiteMapper -[#B45626]-|> com_baomidou_mybatisplus_core_mapper_BaseMapper
 !endif
+!if $shown("data", "storage") && $shown("external", "external") && $cross
+  ' extends:Annotation
+  storage_AttachmentStorageAdapter -[#B45626]-|> java_lang_annotation_Annotation
+!endif
 !if $shown("support", "exception") && $shown("external", "external") && $cross
   ' extends:RuntimeException
   exception_AccountNotFoundException -[#B45626]-|> java_lang_RuntimeException
@@ -1625,7 +1830,7 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   exception_CommentException -[#B45626]-|> java_lang_RuntimeException
 !endif
 
-' ─── 实现 · 31 ───
+' ─── 实现 · 39 ───
 !if $shown("support", "config") && $shown("external", "external") && $cross
   ' implements:InitializingBean
   config_CommentSchemaUpgrade .[#B45626].|> org_springframework_beans_factory_InitializingBean
@@ -1643,6 +1848,24 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   security_DefaultOAuthProvider .[#345D9B].|> security_OAuthProvider
   ' implements:OidcProvider, method:authenticate
   security_DefaultOidcProvider .[#345D9B].|> security_OidcProvider
+  ' implements:OAuthClientAdapter
+  security_QqOAuthClient .[#345D9B].|> security_OAuthClientAdapter
+!endif
+!if $shown("adapter", "adapter")
+  ' implements:FrontendAdapter
+  adapter_ArtalkAdapter .[#345D9B].|> adapter_FrontendAdapter
+  ' implements:LoginPlatformAdapter
+  adapter_GithubPlatformAdapter .[#345D9B].|> adapter_LoginPlatformAdapter
+  ' implements:LoginPlatformAdapter
+  adapter_GooglePlatformAdapter .[#345D9B].|> adapter_LoginPlatformAdapter
+  ' implements:AuthBadgeResolver
+  adapter_LoginPlatforms .[#345D9B].|> adapter_AuthBadgeResolver
+  ' implements:LoginPlatformAdapter
+  adapter_QqPlatformAdapter .[#345D9B].|> adapter_LoginPlatformAdapter
+  ' implements:FrontendAdapter
+  adapter_TwikooAdapter .[#345D9B].|> adapter_FrontendAdapter
+  ' implements:FrontendAdapter
+  adapter_WalineAdapter .[#345D9B].|> adapter_FrontendAdapter
 !endif
 !if $shown("service", "service")
   ' implements:AttachmentMetadata
@@ -1705,7 +1928,7 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   entity_Account .[#B45626].|> java_security_Principal
 !endif
 
-' ─── 字段关联 · 93 ───
+' ─── 字段关联 · 109 ───
 !if $shown("security", "filter")
   ' field:limit, constructor:ExternalLoginFlow, method:doFilterInternal
   filter_ExternalLoginFlow -[#345D9B]-> filter_AuthRateLimit
@@ -1713,6 +1936,12 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
 !if $shown("security", "filter") && $shown("security", "security")
   ' field:providers, initializer:START, constructor:ExternalLoginFlow
   filter_ExternalLoginFlow -[#345D9B]-> security_LoginProviders
+!endif
+!if $shown("security", "filter") && $shown("adapter", "adapter") && $cross
+  ' field:frontends, constructor:BearerAuthenticationFilter, method:shouldNotFilter
+  filter_BearerAuthenticationFilter -[#B45626]-> adapter_FrontendAdapters
+  ' field:frontends, constructor:ExternalLoginFlow, method:doFilterInternal
+  filter_ExternalLoginFlow -[#B45626]-> adapter_FrontendAdapters
 !endif
 !if $shown("security", "filter") && $shown("service", "service") && $cross
   ' field:sessions, constructor:BearerAuthenticationFilter, method:doFilterInternal
@@ -1723,6 +1952,8 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
 !if $shown("security", "security")
   ' field:options, constructor:LoginProviders, method:options
   security_LoginProviders -[#345D9B]-> security_LoginProviders_Option
+  ' field:active, constructor:OAuthClientAdapters, method:usePkce
+  security_OAuthClientAdapters -[#345D9B]-> security_OAuthClientAdapter
 !endif
 !if $shown("web", "controller") && $shown("security", "security") && $cross
   ' field:providers, constructor:ArtalkAuthController, method:loginOrigin
@@ -1751,6 +1982,16 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   controller_WalineController -[#345D9B]-> controller_FrontendSupport
   ' field:children
   controller_WalineController_Comment -[#345D9B]-> controller_WalineController_Comment
+!endif
+!if $shown("web", "controller") && $shown("adapter", "adapter") && $cross
+  ' field:platforms, constructor:ArtalkAuthController, method:methods
+  controller_ArtalkAuthController -[#B45626]-> adapter_LoginPlatforms
+  ' field:badges, constructor:ArtalkController
+  controller_ArtalkController -[#B45626]-> adapter_AuthBadgeResolver
+  ' field:frontends, constructor:FrontendErrors, method:invalidRequest
+  controller_FrontendErrors -[#B45626]-> adapter_FrontendAdapters
+  ' field:platforms, constructor:WalineAuthController, method:login
+  controller_WalineAuthController -[#B45626]-> adapter_LoginPlatforms
 !endif
 !if $shown("web", "controller") && $shown("service", "service") && $cross
   ' field:moderation, constructor:AdminCommentController, method:list
@@ -1803,8 +2044,22 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   controller_WalineController -[#B45626]-> service_PageViewService
 !endif
 !if $shown("web", "controller") && $shown("model", "entity") && $cross
-  ' field:auth_provider
+  ' field:auth_provider, method:defaults
   controller_ArtalkController_Comment -[#B45626]-> entity_AuthBadge
+!endif
+!if $shown("adapter", "adapter")
+  ' field:clients, field:NATIVE, constructor:FrontendAdapters
+  adapter_FrontendAdapters -[#345D9B]-> adapter_FrontendAdapter
+  ' field:challenges, constructor:FrontendAdapters, method:bearerChallenge
+  adapter_FrontendAdapters -[#345D9B]-> adapter_FrontendAdapters_Challenge
+  ' field:routes, method:register, method:paths
+  adapter_FrontendAdapters -[#345D9B]-> adapter_FrontendAdapters_Route
+  ' field:adapter
+  adapter_FrontendAdapters_Challenge -[#345D9B]-> adapter_FrontendAdapter
+  ' field:adapter
+  adapter_FrontendAdapters_Route -[#345D9B]-> adapter_FrontendAdapter
+  ' field:registrations, field:issuers, field:badges
+  adapter_LoginPlatforms -[#345D9B]-> adapter_LoginPlatformAdapter
 !endif
 !if $shown("service", "service") && $shown("security", "security") && $cross
   ' field:oauth, constructor:AuthService, method:identifyExternal
@@ -1815,6 +2070,10 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   service_CurrentCommentAuthorResolver -[#B45626]-> security_CurrentAccount
   ' field:guests, constructor:CurrentCommentAuthorResolver
   service_CurrentCommentAuthorResolver -[#B45626]-> security_GuestAccountProvider
+!endif
+!if $shown("service", "service") && $shown("adapter", "adapter") && $cross
+  ' field:platforms, constructor:AvatarService, method:refresh
+  service_AvatarService -[#B45626]-> adapter_LoginPlatforms
 !endif
 !if $shown("service", "service")
   ' field:comments, constructor:AttachmentService, method:download
@@ -1879,6 +2138,8 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   service_AttachmentService -[#B45626]-> storage_AttachmentStorage
 !endif
 !if $shown("service", "service") && $shown("model", "entity") && $cross
+  ' field:type, method:detect
+  service_AttachmentMedia -[#B45626]-> entity_AttachmentType
   ' field:comment
   service_CommentImportService_Planned -[#B45626]-> entity_CommentEntity
   ' field:user
@@ -1891,6 +2152,10 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   service_CommentAuthorResolver_Draft -[#B45626]-> dto_CommentCreateRequest
   ' field:entry
   service_CommentImportService_Planned -[#B45626]-> dto_CommentImportBatch_Entry
+!endif
+!if $shown("data", "repository.sql") && $shown("adapter", "adapter") && $cross
+  ' field:badges, constructor:SqlAccountRepository, method:account
+  repository_sql_SqlAccountRepository -[#B45626]-> adapter_AuthBadgeResolver
 !endif
 !if $shown("data", "repository.sql") && $shown("data", "mapper")
   ' field:accounts, constructor:SqlAccountRepository, method:findIdentity
@@ -1929,7 +2194,7 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   dto_CommentResponse -[#345D9B]-> dto_AttachmentInfo
 !endif
 
-' ─── 使用依赖 · 224 ───
+' ─── 使用依赖 · 246 ───
 !if $uses
 !if $shown("support", "root") && $shown("data", "mapper") && $cross
   ' annotation:NightcordApplication
@@ -1945,7 +2210,13 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   ' method:securityFilterChain
   config_SecurityConfig .[#B45626].> security_LoginProviders
   ' method:securityFilterChain
-  config_SecurityConfig .[#B45626].> security_QqOAuthClient
+  config_SecurityConfig .[#B45626].> security_OAuthClientAdapters
+!endif
+!if $shown("support", "config") && $shown("adapter", "adapter") && $cross
+  ' method:securityFilterChain
+  config_SecurityConfig .[#B45626].> adapter_FrontendAdapters
+  ' initializer:READ
+  config_SecurityConfig .[#B45626].> adapter_LoginPlatforms
 !endif
 !if $shown("support", "config") && $shown("service", "service") && $cross
   ' method:securityFilterChain
@@ -1957,15 +2228,19 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   ' method:doFilterInternal, method:matchesProtocol
   filter_ExternalLoginFlow .[#345D9B].> security_LoginProviders_Option
 !endif
+!if $shown("security", "filter") && $shown("adapter", "adapter") && $cross
+  ' method:doFilterInternal, method:unauthorized
+  filter_BearerAuthenticationFilter .[#B45626].> adapter_FrontendAdapter
+  ' method:doFilterInternal, method:success
+  filter_ExternalLoginFlow .[#B45626].> adapter_FrontendAdapter
+!endif
 !if $shown("security", "filter") && $shown("service", "service") && $cross
-  ' method:success, method:walineCallback
+  ' method:success
   filter_ExternalLoginFlow .[#B45626].> service_SessionService_Login
 !endif
 !if $shown("security", "filter") && $shown("model", "entity") && $cross
   ' method:doFilterInternal
   filter_BearerAuthenticationFilter .[#B45626].> entity_Account
-  ' method:walineCallback
-  filter_ExternalLoginFlow .[#B45626].> entity_Account
 !endif
 !if $shown("security", "filter") && $shown("support", "util") && $cross
   ' method:success
@@ -1976,8 +2251,12 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   security_AnonymousGuestProvider .[#345D9B].> security_GuestAccountProvider_Profile
   ' generic:AuthProvider<GuestAccountProvider.Profile, AuthIdentity.Guest>
   security_GuestAccountProvider .[#345D9B].> security_GuestAccountProvider_Profile
-  ' constructor:LoginProviders
-  security_LoginProviders .[#345D9B].> security_QqOAuthClient
+  ' constructor:OAuthClientAdapters
+  security_OAuthClientAdapters .[#345D9B].> security_LoginProviders
+  ' method:get
+  security_QqOAuthClient .[#345D9B].> security_QqOAuthClient_ClientHolder
+  ' initializer:HTTP
+  security_QqOAuthClient_ClientHolder .[#345D9B].> security_QqOAuthClient
 !endif
 !if $shown("security", "security") && $shown("model", "entity") && $cross
   ' method:authenticate
@@ -2029,19 +2308,19 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   ' method:parse, method:collect, method:parseEntry
   controller_CommentImportParser .[#345D9B].> controller_CommentImportParser_Format
   ' annotation:FrontendErrors
-  controller_FrontendErrors .[#345D9B].> controller_TwikooController
-  ' annotation:FrontendErrors
-  controller_FrontendErrors .[#345D9B].> controller_WalineController
-  ' method:invalidRequest
-  controller_FrontendErrors .[#345D9B].> controller_WalineController_Response
+  controller_FrontendErrors .[#345D9B].> controller_FrontendProtocol
   ' method:media, method:renderMedia
   controller_FrontendSupport .[#345D9B].> controller_FrontendSupport_Media
+  ' annotation:TwikooController
+  controller_TwikooController .[#345D9B].> controller_FrontendProtocol
   ' method:list, method:render
   controller_TwikooController .[#345D9B].> controller_FrontendSupport_Media
   ' method:list, method:render
   controller_TwikooController .[#345D9B].> controller_TwikooController_Comment
   ' method:handle, method:list, method:create
   controller_TwikooController .[#345D9B].> controller_TwikooController_Event
+  ' annotation:WalineController
+  controller_WalineController .[#345D9B].> controller_FrontendProtocol
   ' method:list, method:create, method:render
   controller_WalineController .[#345D9B].> controller_FrontendSupport_Media
   ' method:recordVisit
@@ -2052,6 +2331,14 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   controller_WalineController .[#345D9B].> controller_WalineController_Response
   ' method:create
   controller_WalineController .[#345D9B].> controller_WalineController_Submission
+!endif
+!if $shown("web", "controller") && $shown("adapter", "adapter") && $cross
+  ' method:methods
+  controller_ArtalkAuthController .[#B45626].> adapter_LoginPlatforms_Button
+  ' method:invalidRequest
+  controller_FrontendErrors .[#B45626].> adapter_FrontendAdapter
+  ' method:login
+  controller_WalineAuthController .[#B45626].> adapter_LoginPlatforms_Button
 !endif
 !if $shown("web", "controller") && $shown("service", "service") && $cross
   ' method:download
@@ -2064,7 +2351,7 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   controller_AdminUserController .[#B45626].> entity_Account
   ' method:user, method:status, method:avatar
   controller_ArtalkAuthController .[#B45626].> entity_Account
-  ' method:methods, method:status
+  ' method:status
   controller_ArtalkAuthController .[#B45626].> entity_AuthBadge
   ' method:me, method:update, method:logoutAll
   controller_AuthController .[#B45626].> entity_Account
@@ -2138,6 +2425,42 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   controller_FrontendSupport .[#B45626].> util_AvatarUrls
   ' method:login
   controller_WalineAuthController .[#B45626].> util_OpaqueTokens
+!endif
+!if $shown("adapter", "adapter") && $shown("security", "security") && $cross
+  ' method:button
+  adapter_LoginPlatforms .[#B45626].> security_LoginProviders_Option
+!endif
+!if $shown("adapter", "adapter")
+  ' method:button
+  adapter_LoginPlatforms .[#345D9B].> adapter_LoginPlatforms_Button
+!endif
+!if $shown("adapter", "adapter") && $shown("service", "service") && $cross
+  ' method:loginCallback
+  adapter_ArtalkAdapter .[#B45626].> service_SessionService_Login
+  ' method:loginCallback
+  adapter_FrontendAdapter .[#B45626].> service_SessionService_Login
+  ' method:loginCallback
+  adapter_WalineAdapter .[#B45626].> service_SessionService_Login
+!endif
+!if $shown("adapter", "adapter") && $shown("model", "entity") && $cross
+  ' method:badgeForIssuer
+  adapter_AuthBadgeResolver .[#B45626].> entity_AuthBadge
+  ' method:badge
+  adapter_GithubPlatformAdapter .[#B45626].> entity_AuthBadge
+  ' method:badge
+  adapter_GooglePlatformAdapter .[#B45626].> entity_AuthBadge
+  ' method:badge, method:registrationId, method:loginIcon
+  adapter_LoginPlatformAdapter .[#B45626].> entity_AuthBadge
+  ' constructor:LoginPlatforms, method:button, method:badgeForIssuer
+  adapter_LoginPlatforms .[#B45626].> entity_AuthBadge
+  ' method:badge
+  adapter_QqPlatformAdapter .[#B45626].> entity_AuthBadge
+  ' method:loginCallback
+  adapter_WalineAdapter .[#B45626].> entity_Account
+!endif
+!if $shown("adapter", "adapter") && $shown("model", "dto") && $cross
+  ' method:invalidRequest
+  adapter_FrontendAdapter .[#B45626].> dto_ErrorResponse
 !endif
 !if $shown("service", "service") && $shown("security", "security") && $cross
   ' method:identifyExternal
@@ -2290,8 +2613,6 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   service_CommentQueryService .[#B45626].> exception_CommentException
 !endif
 !if $shown("service", "service") && $shown("support", "util") && $cross
-  ' method:refresh
-  service_AvatarService .[#B45626].> util_AvatarUrls
   ' method:issue, method:authenticate, method:logout
   service_DatabaseSessionService .[#B45626].> util_OpaqueTokens
   ' method:issue, method:matches
@@ -2354,13 +2675,13 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   repository_sql_SqlImportRepository .[#345D9B].> mapper_ImportMapper_ImportedComment
 !endif
 !if $shown("data", "repository.sql") && $shown("model", "entity") && $cross
-  ' method:get, method:list, method:updateProfile
+  ' method:account, method:get, method:list
   repository_sql_SqlAccountRepository .[#B45626].> entity_Account
   ' method:identityKey, method:findIdentity, method:createIdentity
   repository_sql_SqlAccountRepository .[#B45626].> entity_AuthIdentity_External
-  ' method:findIdentity, method:createIdentity
+  ' method:member, method:findIdentity, method:createIdentity
   repository_sql_SqlAccountRepository .[#B45626].> entity_AuthIdentity_Member
-  ' method:findIdentity, method:createIdentity, method:requireProfile
+  ' method:account, method:member, method:createIdentity
   repository_sql_SqlAccountRepository .[#B45626].> entity_UserEntity
   ' method:count, method:insert, method:forComments
   repository_sql_SqlAttachmentRepository .[#B45626].> entity_AttachmentEntity
@@ -2431,6 +2752,16 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   ' method:countByArticle
   mapper_PageViewMapper .[#B45626].> dto_PageCount
 !endif
+!if $shown("data", "storage")
+  ' annotation:LocalAttachmentStorage
+  storage_LocalAttachmentStorage .[#345D9B].> storage_AttachmentStorageAdapter
+!endif
+!if $shown("data", "storage") && $shown("model", "entity") && $cross
+  ' method:supportedTypes
+  storage_AttachmentStorage .[#B45626].> entity_AttachmentType
+  ' field:SUPPORTED_TYPES, initializer:SUPPORTED_TYPES, method:supportedTypes
+  storage_LocalAttachmentStorage .[#B45626].> entity_AttachmentType
+!endif
 !if $shown("model", "entity")
   ' initializer:status, method:imported, method:changeStatus
   entity_CommentEntity .[#345D9B].> entity_CommentStatus
@@ -2438,8 +2769,6 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   entity_UserEntity .[#345D9B].> entity_Account
   ' method:toAccount
   entity_UserEntity .[#345D9B].> entity_AuthBadge
-  ' method:toMember
-  entity_UserEntity .[#345D9B].> entity_AuthIdentity_Member
 !endif
 !if $shown("model", "entity") && $shown("support", "exception") && $cross
   ' method:changeStatus, method:changePinned
@@ -2448,6 +2777,10 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
 !if $shown("model", "entity") && $shown("support", "util") && $cross
   ' method:avatarUrl
   entity_Account .[#B45626].> util_AvatarUrls
+!endif
+!if $shown("model", "dto") && $shown("adapter", "adapter") && $cross
+  ' method:authProvider
+  dto_CommentView .[#B45626].> adapter_AuthBadgeResolver
 !endif
 !if $shown("model", "dto") && $shown("model", "entity")
   ' method:from
@@ -2459,16 +2792,13 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   ' method:from
   dto_CommentResponse .[#B45626].> util_AvatarUrls
 !endif
-!if $shown("support", "util") && $shown("model", "entity") && $cross
-  ' method:sources, method:trusted
-  util_AvatarUrls .[#B45626].> entity_AuthBadge
-!endif
 !endif
 
-' ─── 嵌套 · 31 ───
+' ─── 嵌套 · 35 ───
 !if $shown("security", "security")
   security_GuestAccountProvider +-[#345D9B]- security_GuestAccountProvider_Profile
   security_LoginProviders +-[#345D9B]- security_LoginProviders_Option
+  security_QqOAuthClient +-[#345D9B]- security_QqOAuthClient_ClientHolder
 !endif
 !if $shown("web", "controller")
   controller_AdminUserController +-[#345D9B]- controller_AdminUserController_Access
@@ -2486,6 +2816,11 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   controller_WalineController +-[#345D9B]- controller_WalineController_Comment
   controller_WalineController +-[#345D9B]- controller_WalineController_Response
   controller_WalineController +-[#345D9B]- controller_WalineController_Submission
+!endif
+!if $shown("adapter", "adapter")
+  adapter_FrontendAdapters +-[#345D9B]- adapter_FrontendAdapters_Challenge
+  adapter_FrontendAdapters +-[#345D9B]- adapter_FrontendAdapters_Route
+  adapter_LoginPlatforms +-[#345D9B]- adapter_LoginPlatforms_Button
 !endif
 !if $shown("service", "service")
   service_AttachmentService +-[#345D9B]- service_AttachmentService_Download

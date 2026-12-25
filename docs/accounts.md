@@ -14,6 +14,8 @@ Nightcord 支持 OAuth 2.0、OpenID Connect（OIDC）和游客三种评论身份
 
 从下表选择渠道，将对应的 Spring 配置与一个数据库配置一起启用。可以同时使用多个渠道，例如 `sqlite,github,google`。在各平台登记**后端的公开地址加回调路径**。客户端密钥只放在后端。
 
+使用 Docker 时，下面的变量都可以在[启动容器时传入](docker.md)。镜像不包含宿主机的 `config/application.properties`。
+
 | 配置 | 服务端环境变量 | 回调路径 |
 | --- | --- | --- |
 | [github](../src/main/resources/application-github.yml) · OAuth 2.0 | `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | `/login/oauth2/code/github` |

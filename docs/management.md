@@ -52,4 +52,16 @@ Invoke-RestMethod -Method Post -Uri "$base/api/comments/$($draft.id)/attachments
 
 文件以 UUID 命名，原始文件名只作为元数据。请把存储目录放在静态网站目录之外，备份时同时保存数据库和目录。移动目录时一并复制旧文件，修改配置本身不会搬迁文件。上传事务回滚时清理新文件。永久删除提交后若磁盘操作失败，应用会记录错误，可能留下孤立文件。
 
-支持常见 JPEG、PNG、GIF、WebP、MP3、WAV、Ogg、MP4 和 WebM 签名。实际按文件内容和容器头判断，不依赖上传者声明的 MIME 类型。此检查不保证文件可完整解码，也不进行转码或病毒扫描。对公网开放上传前建议配置请求频率限制和磁盘配额。
+## 可上传的附件格式
+
+[`AttachmentService`](../src/main/java/io/github/aaaasssddf/nightcord/service/AttachmentService.java) 在写入存储前读取最多 64 KiB，交给 [`AttachmentMedia.detect`](../src/main/java/io/github/aaaasssddf/nightcord/service/AttachmentMedia.java) 检查文件内容和容器头。扩展名和客户端声明的 MIME 类型不能决定是否放行。无法识别或不在允许范围内的格式返回 HTTP 415。
+
+| 类别 | 可识别的格式 | 限制 |
+| --- | --- | --- |
+| 图片 | JPEG、PNG、GIF、WebP | 前三种检查图像尺寸，WebP 检查文件长度和 VP8 系列标记 |
+| 音频 | MPEG 音频（如 MP3）、WAV、Ogg、部分 MP4 音频 | Ogg 识别 Opus 或 Vorbis。MP4 容器优先按视频品牌匹配，其余仅接受检测为 `audio/mp4` 的文件 |
+| 视频 | 部分 MP4、WebM | MP4 检查 `ftyp` 和品牌白名单，WebM 需检测到 VP8、VP9 或 AV1 视频轨标记 |
+
+内置本地存储接收表中的全部类别。自定义[存储策略可声明支持的类别](development/storage.md#声明支持的附件类别)，例如只接收图片。被当前策略拒绝的上传同样返回 HTTP 415，不会转存到其他位置。收窄类别不影响已有附件的下载与删除。
+
+文件头检查不能保证文件可完整解码，也不进行转码或病毒扫描。对公网开放上传前建议配置请求频率限制和存储配额。

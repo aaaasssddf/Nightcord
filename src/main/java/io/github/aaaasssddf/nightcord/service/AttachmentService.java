@@ -89,9 +89,13 @@ public class AttachmentService implements AttachmentMetadata {
         UUID id = UUID.randomUUID();
         try (var input = new BufferedInputStream(file.getInputStream(), PROBE_SIZE)) {
             input.mark(PROBE_SIZE);
-            String mediaType = AttachmentMedia.detect(input.readNBytes(PROBE_SIZE), file.getSize());
+            var media = AttachmentMedia.detect(input.readNBytes(PROBE_SIZE), file.getSize());
+            if (!storage.supportedTypes().contains(media.type())) {
+                throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "Attachment type not supported by the configured storage");
+            }
             input.reset();
-            var info = new AttachmentInfo(id.toString(), commentId, name, mediaType, file.getSize(),
+            var info = new AttachmentInfo(id.toString(), commentId, name, media.mediaType(), file.getSize(),
                     System.currentTimeMillis());
             storage.save(id, input, file.getSize());
             deleteOnCompletion(id, TransactionSynchronization.STATUS_ROLLED_BACK);

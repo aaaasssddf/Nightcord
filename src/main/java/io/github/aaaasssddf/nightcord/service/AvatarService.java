@@ -1,8 +1,8 @@
 package io.github.aaaasssddf.nightcord.service;
 
+import io.github.aaaasssddf.nightcord.adapter.LoginPlatforms;
 import io.github.aaaasssddf.nightcord.entity.Account;
 import io.github.aaaasssddf.nightcord.repository.AvatarRepository;
-import io.github.aaaasssddf.nightcord.util.AvatarUrls;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
@@ -26,10 +26,12 @@ class AvatarService implements AvatarQueries, GuestAvatars, ProfileAvatarUpdater
     private static final String JPEG = "data:image/jpeg;base64,";
     private final AvatarRepository avatars;
     private final AvatarDownloader downloader;
+    private final LoginPlatforms platforms;
 
-    AvatarService(AvatarRepository avatars, AvatarDownloader downloader) {
+    AvatarService(AvatarRepository avatars, AvatarDownloader downloader, LoginPlatforms platforms) {
         this.avatars = avatars;
         this.downloader = downloader;
+        this.platforms = platforms;
     }
 
     @Override
@@ -71,7 +73,7 @@ class AvatarService implements AvatarQueries, GuestAvatars, ProfileAvatarUpdater
     /** 登录事务完成后再访问图片服务。失败时保留之前的头像。 */
     @Override
     public boolean refresh(Account user, Map<String, Object> attributes) {
-        for (var source : AvatarUrls.sources(user.authProvider(), attributes)) {
+        for (var source : platforms.avatarSources(user.authProvider(), attributes)) {
             byte[] png;
             try {
                 png = thumbnail(downloader.download(source));

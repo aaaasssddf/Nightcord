@@ -6,10 +6,13 @@ Nightcord 使用 Java 21、Spring Boot 和 MyBatis-Plus 实现。原生接口和
 
 [`io.github.aaaasssddf.nightcord`](src/main/java/io/github/aaaasssddf/nightcord) 按技术职责分包。评论查询、发布、管理分别通过 `CommentQueries`、`CommentPublisher`、`CommentModeration` 调用。修改审核状态或置顶规则时查看 `CommentEntity`，修改版本检查和持久化流程时查看 `CommentModerationService`。这几个对象的分工见[服务协作类图](中期展示说明.md#同一层的对象如何协作)。
 
-查看完整结构可打开 [UML 总图](docs/uml/nightcord.svg) 或[展开字段与方法的类图](docs/uml/nightcord-members.svg)。用本地浏览器打开[交互式类图](docs/uml/nightcord.html)，可以搜索类名、切换「仅同层」和「仅跨层」，点击连线查看引用位置。编辑 [PlantUML 源文件](docs/uml/nightcord.puml) 时，可以用文件开头的 `$view` 选择层或包，用 `$members` 控制是否展开成员。
+用本地浏览器打开[交互式类图](docs/uml/nightcord.html)，选择「协议与平台适配」查看前端协议和登录平台的实现。搜索 `AttachmentService` 可追踪上传时的媒体检测、存储和元数据写入。切换「仅同层」或「仅跨层」可筛选关系，点击连线可查看引用位置。
+
+静态版本有 [UML 总图](docs/uml/nightcord.svg)和[展开字段与方法的类图](docs/uml/nightcord-members.svg)。编辑 [PlantUML 源文件](docs/uml/nightcord.puml) 时，用 `$view` 选择层或包，例如 `"layer:adapter"` 或 `"pkg:storage"`，用 `$members` 控制是否展开成员。各扩展接口的用法见[适配器关系图](docs/development/README.md#适配器关系图)。
 
 | 包 | 职责 |
 | --- | --- |
+| `adapter` | 注册评论前端的路由、错误响应与登录回调，根据登录平台选择图标、认证标识和头像来源 |
 | `filter`、`security` | 过滤器处理请求和登录回调，认证策略解析身份，`CurrentAccount` 读取当前用户 |
 | `controller` | 接收 HTTP 请求，转换前端协议和导入格式，处理异常响应 |
 | `service` | 执行评论、附件、导入、用户和会话业务，划定事务边界 |
@@ -21,6 +24,16 @@ Nightcord 使用 Java 21、Spring Boot 和 MyBatis-Plus 实现。原生接口和
 查询、发布和审核分别依赖 `CommentReadRepository`、`CommentWriteRepository` 和 `ModerationRepository`。三者目前共享一个 SQL 实现。账号管理、身份绑定和会话也分别使用独立接口。附件仓储只处理元数据，上传凭据、评论版本和文件内容各有独立接口。具体依赖见[持久层分工](中期展示说明.md#持久层分工)。
 
 业务仓储统一通过 MyBatis-Plus 访问数据库。单表增删改查优先使用 `BaseMapper` 和类型安全的条件构造器。联表查询、联合主键、递归查询和按数据库区分的语句放在 Mapper 注解或 XML 中。旧库升级时，`CommentSchemaUpgrade` 和 `IdentitySchemaUpgrade` 仍通过 JDBC 读取表结构、检查索引并控制迁移事务。
+
+## 二次开发
+
+[二次开发指南](docs/development/README.md) 按扩展点说明接口分工、配置和回归测试。三个示例都可以在独立的开发副本中试用。
+
+| 开发目标 | 接入方式 |
+| --- | --- |
+| [增加附件存储策略或数据库](docs/development/storage.md) | 实现 `AttachmentStorage` 并标记 `@AttachmentStorageAdapter`，按需用 `supportedTypes()` 声明可接收的类别。数据库适配另看仓储和 SQL 方言 |
+| [增加 OAuth 或 OIDC 平台](docs/development/oauth.md) | 标准渠道优先添加配置。非标准 OAuth 通信用 `OAuthClientAdapter`，平台展示和头像用 `LoginPlatformAdapter` |
+| [适配新的评论前端](docs/development/frontend.md) | 新建协议 Controller 和 `FrontendAdapter`，复用 `CommentQueries`、`CommentPublisher` 和访问量服务 |
 
 ## 本地运行
 
@@ -34,6 +47,19 @@ $env:NIGHTCORD_ALLOWED_ORIGINS = 'http://127.0.0.1:18089'
 ```
 
 默认使用 SQLite，数据保存在当前运行目录的 `nightcord-dev.db`，可用 `SQLITE_PATH` 指定位置。管理员默认名为 `admin`。本地 SQLite 启动日志会给出本次运行的随机密码，也可通过 `SPRING_SECURITY_USER_PASSWORD` 指定密码。健康检查地址为 <http://127.0.0.1:8080/actuator/health>。
+
+## Docker 运行
+
+安装支持 Linux 容器的 Docker 和 Compose v2 后，在项目根目录执行下面的命令。镜像内使用 Java 21 构建和运行，无需在宿主机安装 JDK。
+
+```powershell
+docker compose up -d --build --wait
+docker compose logs nightcord
+```
+
+打开[健康检查](http://127.0.0.1:8080/actuator/health)或[管理页](http://127.0.0.1:8080/admin/index.html)。默认仅本机访问，使用 SQLite 和游客评论。管理员为 `admin`，随机密码见启动日志。SQLite 和附件保存在同一个 Docker 数据卷中，和本地开发数据分开。
+
+要开通 GitHub、QQ、Google 或通用 OIDC，可按 [.env.example](.env.example) 创建根目录 `.env`，也可用 `docker run -e` 传入凭证。修改后重新创建容器即可。详见 [Docker 部署与登录配置](docs/docker.md)。
 
 ## 切换三个原版组件
 

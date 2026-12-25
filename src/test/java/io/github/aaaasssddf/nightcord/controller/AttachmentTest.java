@@ -2,10 +2,13 @@ package io.github.aaaasssddf.nightcord.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.aaaasssddf.nightcord.entity.AttachmentType;
 import io.github.aaaasssddf.nightcord.service.AttachmentService;
 import io.github.aaaasssddf.nightcord.storage.LocalAttachmentStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,6 +17,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -30,12 +34,15 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -48,6 +55,7 @@ class AttachmentTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired AttachmentService attachments;
+    @MockitoSpyBean LocalAttachmentStorage storage;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager manager;
 
@@ -177,7 +185,7 @@ class AttachmentTest {
     @Test
     void rejectsUnsafeFilesAndLimitsEachComment() throws Exception {
         var comment = create("validation", "");
-        for (String body : List.of("<svg onload='bad()'></svg>", "<html>unknown</html>")) {
+        for (String body : List.of("<svg onload='bad()'></svg>", "<html>unknown</html>", "%PDF-1.7\n1 0 obj\nendobj\n%%EOF")) {
             upload(comment, new MockMultipartFile("file", "photo.png", "image/png", body.getBytes()))
                     .andExpect(status().isUnsupportedMediaType());
         }
@@ -194,19 +202,62 @@ class AttachmentTest {
         assertThat(attachments.metadata(List.of(comment.id())).get(comment.id())).hasSize(2);
     }
 
-    @Test
-    void detectsWaveAndMp4HeadersWithoutTrustingDeclaredType() throws Exception {
-        var comment = create("media", "");
-        var audio = ByteBuffer.allocate(70044).order(ByteOrder.LITTLE_ENDIAN)
+    private static byte[] wave() {
+        return ByteBuffer.allocate(70044).order(ByteOrder.LITTLE_ENDIAN)
                 .put("RIFF".getBytes()).putInt(70036).put("WAVEfmt ".getBytes()).putInt(16)
                 .putShort((short) 1).putShort((short) 1).putInt(8000).putInt(8000)
                 .putShort((short) 1).putShort((short) 8).put("data".getBytes()).putInt(70000).array();
-        var video = ByteBuffer.allocate(40).putInt(24).put("ftypisom".getBytes()).putInt(512)
+    }
+
+    private static byte[] mp4() {
+        return ByteBuffer.allocate(40).putInt(24).put("ftypisom".getBytes()).putInt(512)
                 .put("isommp42".getBytes()).putInt(8).put("moov".getBytes()).putInt(8).put("mdat".getBytes()).array();
-        upload(comment, new MockMultipartFile("file", "audio.wav", "image/jpeg", audio))
+    }
+
+    @Test
+    void detectsWaveAndMp4HeadersWithoutTrustingDeclaredType() throws Exception {
+        var comment = create("media", "");
+        upload(comment, new MockMultipartFile("file", "audio.wav", "image/jpeg", wave()))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.mediaType").value("audio/wav"));
-        upload(comment, new MockMultipartFile("file", "video.mp4", "application/octet-stream", video))
+        upload(comment, new MockMultipartFile("file", "video.mp4", "application/octet-stream", mp4()))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.mediaType").value("video/mp4"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AttachmentType.class, names = {"IMAGE", "AUDIO", "VIDEO"})
+    void checksDetectedTypeBeforeWritingToStorage(AttachmentType allowed) throws Exception {
+        doReturn(Set.of(allowed)).when(storage).supportedTypes();
+        var comment = create("storage-" + allowed, "");
+        var samples = Map.of(AttachmentType.IMAGE, picture().getBytes(),
+                AttachmentType.AUDIO, wave(), AttachmentType.VIDEO, mp4());
+
+        for (var sample : samples.entrySet()) {
+            if (sample.getKey() == allowed) continue;
+            upload(comment, new MockMultipartFile("file", "photo.png", "image/png", sample.getValue()))
+                    .andExpect(status().isUnsupportedMediaType());
+        }
+        verify(storage, never()).save(any(), any(), anyLong());
+        assertThat(attachments.metadata(List.of(comment.id()))).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT version FROM comments WHERE id = ?", Long.class, comment.id())).isZero();
+
+        upload(comment, new MockMultipartFile("file", "media.bin", "application/octet-stream", samples.get(allowed)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void emptyCapabilitiesStopNewUploadsButPreserveExistingDownloadsAndDeletion() throws Exception {
+        var comment = create("existing-attachment", "");
+        var file = picture();
+        var info = read(upload(comment, file).andExpect(status().isCreated()));
+        doReturn(Set.of()).when(storage).supportedTypes();
+
+        upload(comment, file).andExpect(status().isUnsupportedMediaType());
+        approve(comment.id());
+        mvc.perform(get(info.get("url").asText())).andExpect(status().isOk())
+                .andExpect(content().bytes(file.getBytes()));
+        mvc.perform(delete("/api/admin/attachments/{id}", info.get("id").asText())
+                .with(user("reviewer").roles("ADMIN"))).andExpect(status().isNoContent());
+        assertThat(attachments.metadata(List.of(comment.id()))).isEmpty();
     }
 
     @Test

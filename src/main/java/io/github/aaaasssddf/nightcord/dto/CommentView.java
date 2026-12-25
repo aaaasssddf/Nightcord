@@ -1,6 +1,7 @@
 package io.github.aaaasssddf.nightcord.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import io.github.aaaasssddf.nightcord.adapter.AuthBadgeResolver;
 import io.github.aaaasssddf.nightcord.entity.AuthBadge;
 
 public record CommentView(
@@ -9,9 +10,9 @@ public record CommentView(
         String siteKey, String articleId, boolean pinned, Long userId,
         @JsonIgnore String issuer, @JsonIgnore boolean imported, @JsonIgnore String avatarKey
 ) {
-    public AuthBadge authProvider() {
+    public AuthBadge authProvider(AuthBadgeResolver badges) {
         if (imported) return AuthBadge.UNKNOWN;
-        return userId == null ? AuthBadge.GUEST : AuthBadge.fromIssuer(issuer);
+        return userId == null ? AuthBadge.GUEST : badges.badgeForIssuer(issuer);
     }
 
     public boolean pending() {

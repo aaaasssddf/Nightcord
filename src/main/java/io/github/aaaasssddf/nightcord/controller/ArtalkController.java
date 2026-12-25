@@ -2,6 +2,7 @@ package io.github.aaaasssddf.nightcord.controller;
 
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.github.aaaasssddf.nightcord.adapter.AuthBadgeResolver;
 import io.github.aaaasssddf.nightcord.controller.FrontendSupport.Media;
 import io.github.aaaasssddf.nightcord.dto.CommentCreateRequest;
 import io.github.aaaasssddf.nightcord.dto.CommentView;
@@ -35,13 +36,15 @@ public class ArtalkController {
     private final CommentPublisher publisher;
     private final PageViewService views;
     private final FrontendSupport frontend;
+    private final AuthBadgeResolver badges;
 
     public ArtalkController(CommentQueries comments, CommentPublisher publisher,
-                            PageViewService views, FrontendSupport frontend) {
+                            PageViewService views, FrontendSupport frontend, AuthBadgeResolver badges) {
         this.comments = comments;
         this.publisher = publisher;
         this.views = views;
         this.frontend = frontend;
+        this.badges = badges;
     }
 
     @GetMapping("/notifies")
@@ -109,7 +112,7 @@ public class ArtalkController {
         return new Comment(c.publicId(), c.parentNumber() == null ? 0 : c.parentNumber(),
                 c.nickname(), FrontendSupport.link(c), c.content() + media.markdown(), FrontendSupport.html(c) + media.html(),
                 DATE.format(Instant.ofEpochMilli(c.createdAt())), c.siteKey(), c.articleId(), c.pending(),
-                !c.pending(), !c.pending(), c.pinned(), c.userId() == null ? 0 : c.userId(), c.authProvider(),
+                !c.pending(), !c.pending(), c.pinned(), c.userId() == null ? 0 : c.userId(), c.authProvider(badges),
                 frontend.avatar(c.avatarKey()));
     }
 
@@ -125,7 +128,7 @@ public class ArtalkController {
                           String avatar_url) {
         @JsonAnyGetter
         public Map<String, ?> defaults() {
-            return Map.of("is_collapsed", false, "is_verified", false,
+            return Map.of("auth_provider_name", auth_provider.name(), "is_collapsed", false, "is_verified", false,
                     "vote_up", 0, "vote_down", 0, "email_encrypted", "", "ua", "", "page_url", "");
         }
     }

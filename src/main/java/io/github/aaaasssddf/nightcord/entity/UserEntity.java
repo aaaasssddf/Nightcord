@@ -35,13 +35,13 @@ public class UserEntity {
         return user;
     }
 
-    public Account toAccount() {
+    public Account toAccount(AuthBadge badge) {
         return new Account(id, email, nickname, website, userRole, enabled, createdAt,
-                AuthBadge.fromIssuer(issuer), avatarKey);
+                badge, avatarKey);
     }
 
-    public AuthIdentity.Member toMember() {
-        return new AuthIdentity.Member(toAccount(), authVersion);
+    public String getIssuer() {
+        return issuer;
     }
 
     public Long getId() {

@@ -1,14 +1,6 @@
 // 官方登录插件管理界面和本地资料，Nightcord 负责撤销服务端会话。
 (() => {
   const plugins = window.ArtalkPlugins ||= {}
-  const labels = new Map([
-    ['github', '通过 GitHub 登录'],
-    ['google', '通过 Google 登录'],
-    ['qq', '通过 QQ 登录'],
-    ['oidc', '通过 OpenID Connect 登录'],
-    ['oauth2', '通过 OAuth 2.0 登录'],
-    ['guest', '游客评论']
-  ])
 
   // 在本地居中裁切，原始文件、文件名和照片元数据不会随评论上传。
   async function guestThumbnail(file) {
@@ -178,13 +170,14 @@
     })
 
     // 用 Artalk 的徽章容器保留原有的置顶、邮箱验证等标记。
-    function renderBadge(container, provider, afterName = false) {
+    function renderBadge(container, provider, name, afterName = false) {
       if (!container) return
       const old = container.querySelector('.nightcord-auth-badge')
       if (old && old.dataset.provider === provider) return
       old?.remove()
-      const label = labels.get(provider)
-      if (!label) return
+      // 图标文件名只使用服务端注册的短代号，显示名称仅作为文本。
+      if (typeof provider !== 'string' || provider === 'unknown' || !/^[a-z][a-z0-9_-]{0,63}$/.test(provider)) return
+      const label = provider === 'guest' ? '游客评论' : `通过 ${name || provider} 登录`
       const badge = document.createElement('span')
       badge.className = 'nightcord-auth-badge'
       badge.dataset.provider = provider
@@ -205,7 +198,7 @@
     ctx.on('comment-rendered', comment => {
       const render = comment.getRender()
       const data = comment.getData()
-      renderBadge(render.$headerBadgeWrap, data.auth_provider)
+      renderBadge(render.$headerBadgeWrap, data.auth_provider, data.auth_provider_name)
       const url = avatarFor(data)
       const image = render.$el.querySelector('.atk-avatar img')
       if (!url || !image || image.src !== url) return
@@ -218,12 +211,12 @@
     })
 
     // 官方插件刷新后只恢复基本资料。每个会话读取一次服务端状态，避免沿用上一位用户的图标。
-    let editorToken, editorProvider, editorAvatar
+    let editorToken, editorProvider, editorProviderName, editorAvatar
     function renderEditorIdentity() {
       const editor = ctx.inject('editor').getEl()
       const button = editor.querySelector('.atk-editor-user .atk-user-profile-btn')
       if (!button) return
-      renderBadge(button, editorProvider, true)
+      renderBadge(button, editorProvider, editorProviderName, true)
       const old = button.querySelector('.nightcord-user-avatar')
       if (old && old.src === editorAvatar) return
       old?.remove()
@@ -251,6 +244,7 @@
         clearWelcome()
         editorToken = token
         editorProvider = undefined
+        editorProviderName = undefined
         editorAvatar = undefined
         if (token) {
           // 在等待新账号的状态时，先移除上一位用户的头像和标识。
@@ -260,6 +254,7 @@
             if (ctx.isDestroyed() || token !== user.getData().token) return
             if (data.is_login) {
               editorProvider = data.auth_provider
+              editorProviderName = data.auth_provider_name
               editorAvatar = localAvatar(data.avatar_url)
             }
             if (signedIn && editorProvider === 'qq') {

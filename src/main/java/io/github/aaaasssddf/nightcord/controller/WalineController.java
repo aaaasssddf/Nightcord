@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@FrontendProtocol
 @RequestMapping({"", "/waline/{site}"})
 public class WalineController {
     private final CommentQueries comments;

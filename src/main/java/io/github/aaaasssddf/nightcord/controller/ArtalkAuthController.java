@@ -1,5 +1,6 @@
 package io.github.aaaasssddf.nightcord.controller;
 
+import io.github.aaaasssddf.nightcord.adapter.LoginPlatforms;
 import io.github.aaaasssddf.nightcord.entity.Account;
 import io.github.aaaasssddf.nightcord.entity.AuthBadge;
 import io.github.aaaasssddf.nightcord.security.LoginProviders;
@@ -38,13 +39,15 @@ public class ArtalkAuthController {
     private final AccountService accounts;
     private final SessionService sessions;
     private final FrontendSupport frontendSupport;
+    private final LoginPlatforms platforms;
 
     ArtalkAuthController(LoginProviders providers, AccountService accounts, SessionService sessions,
-                         FrontendSupport frontendSupport) {
+                         FrontendSupport frontendSupport, LoginPlatforms platforms) {
         this.providers = providers;
         this.accounts = accounts;
         this.sessions = sessions;
         this.frontendSupport = frontendSupport;
+        this.platforms = platforms;
     }
 
     /** 跨域请求使用浏览器发送的 Origin，同源 GET 可能没有该请求头。 */
@@ -77,24 +80,16 @@ public class ArtalkAuthController {
         var methods = new ArrayList<Method>();
         String origin = loginOrigin(request);
         if (origin != null) {
-            String icons = frontendSupport.publicBase() + "/artalk/icons/";
+            String base = frontendSupport.publicBase();
             String query = "?client=artalk&origin=" + URLEncoder.encode(origin, StandardCharsets.UTF_8);
             for (var option : providers.options()) {
                 // email 和 skip 会触发插件内置的密码登录和游客流程。
                 String id = option.id();
                 String name = "skip".equals(id) || "email".equals(id) ? "external:" + id : id;
-                AuthBadge badge = switch (id) {
-                    case "github" -> AuthBadge.GITHUB;
-                    case "google" -> AuthBadge.GOOGLE;
-                    case "qq" -> AuthBadge.QQ;
-                    default -> "OIDC".equals(option.protocol()) ? AuthBadge.OIDC : AuthBadge.OAUTH2;
-                };
-                // QQ 登录按钮使用腾讯官方小图标，评论作者的单色认证标识另行展示。
-                String icon = badge == AuthBadge.QQ ? "qq-login.png" : badge.code() + ".svg";
-                String label = badge == AuthBadge.QQ ? "QQ登录" : option.name();
-                methods.add(new Method(name, label, icons + icon, option.loginUrl() + query));
+                var button = platforms.button(option);
+                methods.add(new Method(name, button.actionLabel(), base + button.icon(), option.loginUrl() + query));
             }
-            methods.add(new Method("skip", "游客评论", icons + "guest.svg", ""));
+            methods.add(new Method("skip", "游客评论", base + LoginPlatforms.ICON_ROOT + "guest.svg", ""));
         }
         // 插件以登录地址的来源校验回调，二者均由同一后端提供。
         return Map.of("anonymous", true, "providers", methods);
@@ -108,8 +103,9 @@ public class ArtalkAuthController {
 
     @GetMapping("/user/status")
     public Map<String, Object> status(@AuthenticationPrincipal Account account) {
+        var badge = account == null ? AuthBadge.GUEST : account.authProvider();
         return Map.of("is_login", account != null, "is_admin", account != null && "ADMIN".equals(account.role()),
-                "auth_provider", account == null ? AuthBadge.GUEST : account.authProvider(),
+                "auth_provider", badge, "auth_provider_name", badge.name(),
                 "avatar_url", avatar(account));
     }
 

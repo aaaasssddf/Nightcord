@@ -1,5 +1,6 @@
 package io.github.aaaasssddf.nightcord.security;
 
+import io.github.aaaasssddf.nightcord.adapter.LoginPlatforms;
 import io.github.aaaasssddf.nightcord.entity.AuthBadge;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,22 +27,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class LoginProfilesTest {
     @Autowired MockMvc mvc;
+    @Autowired LoginPlatforms platforms;
     @Autowired ClientRegistrationRepository clients;
 
     @Test
     void distinguishesPlatformsAndServesTheirIconsToTheBlog() throws Exception {
-        assertThat(AuthBadge.fromIssuer("https://accounts.google.com")).isEqualTo(AuthBadge.GOOGLE);
-        assertThat(AuthBadge.fromIssuer("https://accounts.google.com.example")).isEqualTo(AuthBadge.OIDC);
-        assertThat(AuthBadge.fromIssuer("oauth2:github-other")).isEqualTo(AuthBadge.OAUTH2);
-        assertThat(AuthBadge.fromIssuer("oauth2:qq")).isEqualTo(AuthBadge.QQ);
-        assertThat(AuthBadge.fromIssuer("oauth2:qq-other")).isEqualTo(AuthBadge.OAUTH2);
-        assertThat(AuthBadge.fromIssuer(null)).isEqualTo(AuthBadge.UNKNOWN);
+        assertThat(platforms.badgeForIssuer("https://accounts.google.com")).isEqualTo(AuthBadge.GOOGLE);
+        assertThat(platforms.badgeForIssuer("https://accounts.google.com.example")).isEqualTo(AuthBadge.OIDC);
+        assertThat(platforms.badgeForIssuer("oauth2:github-other")).isEqualTo(AuthBadge.OAUTH2);
+        assertThat(platforms.badgeForIssuer("oauth2:qq")).isEqualTo(AuthBadge.QQ);
+        assertThat(platforms.badgeForIssuer("oauth2:qq-other")).isEqualTo(AuthBadge.OAUTH2);
+        assertThat(platforms.badgeForIssuer(null)).isEqualTo(AuthBadge.UNKNOWN);
         mvc.perform(get("/api/v2/conf/auth/providers").header("Origin", "https://blog.example"))
                 .andExpect(jsonPath("$.providers[0].icon").value("http://localhost/artalk/icons/github.svg"))
                 .andExpect(jsonPath("$.providers[1].icon").value("http://localhost/artalk/icons/google.svg"))
                 .andExpect(jsonPath("$.providers[2].icon").value("http://localhost/artalk/icons/qq-login.png"));
-        for (AuthBadge badge : AuthBadge.values()) {
-            if (badge == AuthBadge.UNKNOWN) continue;
+        for (var badge : java.util.List.of(AuthBadge.GITHUB, AuthBadge.GOOGLE, AuthBadge.QQ,
+                AuthBadge.OIDC, AuthBadge.OAUTH2, AuthBadge.GUEST)) {
             mvc.perform(get("/artalk/icons/{name}.svg", badge.code()).header("Origin", "https://blog.example"))
                     .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("image/svg+xml"))
                     .andExpect(header().string("Access-Control-Allow-Origin", "https://blog.example"));

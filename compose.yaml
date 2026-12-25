@@ -1,0 +1,42 @@
+services:
+  nightcord:
+    build: .
+    image: nightcord:local
+    pull_policy: never
+    ports:
+      - "${NIGHTCORD_BIND:-127.0.0.1}:${NIGHTCORD_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    environment:
+      # 只转发列出的运行参数。未设置的变量由 Spring 使用自身的默认值。
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-sqlite}
+      ADMIN_USERNAME:
+      SPRING_SECURITY_USER_PASSWORD:
+      ADMIN_PASSWORD:
+      DB_URL:
+      DB_USERNAME:
+      DB_PASSWORD:
+      DB_INIT_MODE:
+      NIGHTCORD_DEFAULT_SITE:
+      NIGHTCORD_ALLOWED_ORIGINS:
+      NIGHTCORD_PUBLIC_URL:
+      NIGHTCORD_LOGIN_BASE:
+      NIGHTCORD_SESSION_TTL:
+      NIGHTCORD_AUTH_REQUESTS_PER_MINUTE:
+      NIGHTCORD_STORAGE_TYPE:
+      NIGHTCORD_MAX_BYTES:
+      NIGHTCORD_MAX_PER_COMMENT:
+      NIGHTCORD_REQUEST_LIMIT:
+      GITHUB_CLIENT_ID:
+      GITHUB_CLIENT_SECRET:
+      QQ_APP_ID:
+      QQ_APP_KEY:
+      GOOGLE_CLIENT_ID:
+      GOOGLE_CLIENT_SECRET:
+      OIDC_ISSUER_URI:
+      OIDC_CLIENT_ID:
+      OIDC_CLIENT_SECRET:
+      OIDC_CLIENT_NAME:
+
+volumes:
+  data:

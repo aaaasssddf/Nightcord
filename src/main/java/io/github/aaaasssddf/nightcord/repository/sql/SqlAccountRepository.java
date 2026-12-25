@@ -2,6 +2,7 @@ package io.github.aaaasssddf.nightcord.repository.sql;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import io.github.aaaasssddf.nightcord.adapter.AuthBadgeResolver;
 import io.github.aaaasssddf.nightcord.entity.Account;
 import io.github.aaaasssddf.nightcord.entity.AuthIdentity;
 import io.github.aaaasssddf.nightcord.entity.UserEntity;
@@ -20,10 +21,20 @@ import java.util.Optional;
 class SqlAccountRepository implements AccountRepository {
     private final AccountMapper accounts;
     private final SessionMapper sessions;
+    private final AuthBadgeResolver badges;
 
-    SqlAccountRepository(AccountMapper accounts, SessionMapper sessions) {
+    SqlAccountRepository(AccountMapper accounts, SessionMapper sessions, AuthBadgeResolver badges) {
         this.accounts = accounts;
         this.sessions = sessions;
+        this.badges = badges;
+    }
+
+    private Account account(UserEntity user) {
+        return user.toAccount(badges.badgeForIssuer(user.getIssuer()));
+    }
+
+    private AuthIdentity.Member member(UserEntity user) {
+        return new AuthIdentity.Member(account(user), user.getAuthVersion());
     }
 
     private static String identityKey(AuthIdentity.External identity) {
@@ -32,7 +43,7 @@ class SqlAccountRepository implements AccountRepository {
 
     @Override
     public Optional<AuthIdentity.Member> findIdentity(AuthIdentity.External identity) {
-        return accounts.findIdentity(identityKey(identity), identity).map(UserEntity::toMember);
+        return accounts.findIdentity(identityKey(identity), identity).map(this::member);
     }
 
     @Override
@@ -42,7 +53,7 @@ class SqlAccountRepository implements AccountRepository {
         var user = UserEntity.create(nickname, email, website, System.currentTimeMillis());
         accounts.insert(user);
         accounts.bindIdentity(identityKey(identity), identity, user.getId());
-        return requireProfile(user.getId()).toMember();
+        return member(requireProfile(user.getId()));
     }
 
     private UserEntity requireProfile(long id) {
@@ -51,13 +62,13 @@ class SqlAccountRepository implements AccountRepository {
 
     @Override
     public Account get(long id) {
-        return requireProfile(id).toAccount();
+        return account(requireProfile(id));
     }
 
     @Override
     public List<Account> list(int page, int limit) {
         if (page < 1 || limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid pagination");
-        return accounts.listProfiles(new Page<>(page, limit, false)).stream().map(UserEntity::toAccount).toList();
+        return accounts.listProfiles(new Page<>(page, limit, false)).stream().map(this::account).toList();
     }
 
     @Override
@@ -78,7 +89,7 @@ class SqlAccountRepository implements AccountRepository {
 
     @Override
     public Optional<Account> authenticated(String tokenHash) {
-        return sessions.authenticated(tokenHash, System.currentTimeMillis()).map(UserEntity::toAccount);
+        return sessions.authenticated(tokenHash, System.currentTimeMillis()).map(this::account);
     }
 
     @Override

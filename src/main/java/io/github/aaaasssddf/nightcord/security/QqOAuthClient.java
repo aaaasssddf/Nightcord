@@ -3,6 +3,7 @@ package io.github.aaaasssddf.nightcord.security;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -10,6 +11,7 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenRespon
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2UserAuthority;
+import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
@@ -22,14 +24,41 @@ import java.util.List;
 import java.util.Map;
 
 /** QQ 互联的授权码交换和身份查询，成功后交回 Spring Security 处理登录。 */
-public final class QqOAuthClient {
+@Component
+public final class QqOAuthClient implements OAuthClientAdapter {
     public static final String REGISTRATION_ID = "qq";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
-    // QQ 的 GET 请求包含应用密钥或访问令牌，禁止跟随重定向，也不记录请求地址。
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NEVER).build();
 
+    // 首次发起 QQ 请求时再创建客户端。GET 参数包含凭证，禁止跟随重定向，也不记录请求地址。
+    private static class ClientHolder {
+        private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(TIMEOUT)
+                .followRedirects(HttpClient.Redirect.NEVER).build();
+    }
+
+    @Override
+    public String registrationId() {
+        return REGISTRATION_ID;
+    }
+
+    @Override
+    public void validate(ClientRegistration client) {
+        if (missing(client.getClientId()) || missing(client.getClientSecret())) {
+            throw new IllegalArgumentException("启用 qq 配置前请设置 QQ_APP_ID 和 QQ_APP_KEY");
+        }
+    }
+
+    private static boolean missing(String value) {
+        return value == null || value.isBlank() || value.startsWith("${");
+    }
+
+    @Override
+    public boolean usePkce() {
+        // QQ 互联未公布 PKCE 参数，仍由 Spring Security 校验授权请求的 state。
+        return false;
+    }
+
+    @Override
     public OAuth2AccessTokenResponse exchange(OAuth2AuthorizationCodeGrantRequest grant) {
         var client = grant.getClientRegistration();
         var exchange = grant.getAuthorizationExchange();
@@ -49,6 +78,7 @@ public final class QqOAuthClient {
                 .scopes(client.getScopes()).expiresIn(seconds).build();
     }
 
+    @Override
     public OAuth2User loadUser(OAuth2UserRequest request) {
         var client = request.getClientRegistration();
         String appId = client.getClientId();
@@ -78,7 +108,7 @@ public final class QqOAuthClient {
     private JsonNode get(URI uri) {
         var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("Accept", "application/json").GET().build();
         try {
-            var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            var response = ClientHolder.HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() != 200) throw invalidResponse();
             var body = JSON.readTree(response.body());
             if (body == null || !body.isObject() || body.has("error")) throw invalidResponse();

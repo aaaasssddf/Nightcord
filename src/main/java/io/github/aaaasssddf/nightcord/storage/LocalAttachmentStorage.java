@@ -1,10 +1,9 @@
 package io.github.aaaasssddf.nightcord.storage;
 
+import io.github.aaaasssddf.nightcord.entity.AttachmentType;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.AbstractResource;
 import org.springframework.core.io.Resource;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,15 +11,16 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Set;
 import java.util.UUID;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.WRITE;
 
-@Component
-@ConditionalOnProperty(name = "nightcord.storage.type", havingValue = "local", matchIfMissing = true)
+@AttachmentStorageAdapter(type = "local", matchIfMissing = true)
 public class LocalAttachmentStorage implements AttachmentStorage {
+    private static final Set<AttachmentType> SUPPORTED_TYPES = Set.of(AttachmentType.values());
     private final Path root;
 
     public LocalAttachmentStorage(@Value("${nightcord.storage.root:./nightcord-files}") String root) {
@@ -28,8 +28,13 @@ public class LocalAttachmentStorage implements AttachmentStorage {
         this.root = Path.of(root).toAbsolutePath().normalize();
     }
 
+    @Override
+    public Set<AttachmentType> supportedTypes() {
+        return SUPPORTED_TYPES;
+    }
+
     private Path path(UUID id) throws IOException {
-        if (!Files.isDirectory(root, NOFOLLOW_LINKS)) {
+        if (!Files.readAttributes(root, BasicFileAttributes.class, NOFOLLOW_LINKS).isDirectory()) {
             throw new IOException("Invalid attachment storage directory");
         }
         return root.resolve(id.toString());
@@ -85,6 +90,10 @@ public class LocalAttachmentStorage implements AttachmentStorage {
 
     @Override
     public void delete(UUID id) throws IOException {
-        Files.deleteIfExists(path(id));
+        try {
+            Files.delete(path(id));
+        } catch (NoSuchFileException missing) {
+            // 文件或整个存储目录不存在时，删除已完成。
+        }
     }
 }

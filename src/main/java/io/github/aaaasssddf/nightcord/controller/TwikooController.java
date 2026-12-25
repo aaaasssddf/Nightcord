@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@FrontendProtocol
 @RequestMapping({"/api/twikoo", "/api/twikoo/{site}"})
 public class TwikooController {
     private final CommentQueries comments;

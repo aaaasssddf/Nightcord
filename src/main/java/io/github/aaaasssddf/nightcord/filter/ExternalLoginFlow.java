@@ -1,6 +1,7 @@
 package io.github.aaaasssddf.nightcord.filter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.aaaasssddf.nightcord.adapter.FrontendAdapters;
 import io.github.aaaasssddf.nightcord.security.LoginProviders;
 import io.github.aaaasssddf.nightcord.service.AuthService;
 import io.github.aaaasssddf.nightcord.service.SessionService;
@@ -25,7 +26,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.util.Map;
 
 /** 仅在第三方授权跳转期间使用 HttpSession，API 请求使用 Nightcord 签发的 Bearer 令牌。 */
 public final class ExternalLoginFlow extends OncePerRequestFilter
@@ -40,12 +40,15 @@ public final class ExternalLoginFlow extends OncePerRequestFilter
     private final LoginProviders providers;
     private final AuthRateLimit limit;
     private final ObjectMapper json;
+    private final FrontendAdapters frontends;
 
-    public ExternalLoginFlow(AuthService auth, LoginProviders providers, int perMinute, ObjectMapper json) {
+    public ExternalLoginFlow(AuthService auth, LoginProviders providers, int perMinute, ObjectMapper json,
+                             FrontendAdapters frontends) {
         this.auth = auth;
         this.providers = providers;
         this.limit = new AuthRateLimit(perMinute);
         this.json = json;
+        this.frontends = frontends;
     }
 
     @Override
@@ -69,8 +72,7 @@ public final class ExternalLoginFlow extends OncePerRequestFilter
                 return;
             }
             request.setAttribute(ORIGIN, origin);
-            String client = request.getParameter("client");
-            request.setAttribute(CLIENT, "artalk".equals(client) || "waline".equals(client) ? client : "native");
+            request.setAttribute(CLIENT, frontends.client(request.getParameter("client")).id());
         }
         chain.doFilter(request, response);
     }
@@ -127,53 +129,13 @@ public final class ExternalLoginFlow extends OncePerRequestFilter
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; script-src 'nonce-" + nonce + "'");
         response.setContentType("text/html;charset=UTF-8");
-        String script = switch ((String) request.getAttribute(CLIENT)) {
-            case "waline" -> walineCallback(login, origin);
-            case "artalk" -> ARTALK_CALLBACK.formatted(login.token(), origin);
-            default -> NATIVE_CALLBACK.formatted(login.token(), origin);
-        };
+        String script = frontends.client((String) request.getAttribute(CLIENT)).loginCallback(login, origin, json);
         response.getWriter().write("""
                 <!doctype html><meta charset="utf-8"><title>Nightcord</title>
                 <p>登录已完成，请返回评论页。</p>
                 <script nonce="%s">%s</script>
                 """.formatted(nonce, script));
     }
-
-    private String walineCallback(SessionService.Login login, String origin) throws IOException {
-        var user = login.user();
-        // Waline 的普通读者类型为 guest。评论作者和邮箱以服务端会话为准。
-        var data = Map.of("token", login.token(), "objectId", user.id(), "display_name", user.nickname(),
-                "email", "", "url", user.website() == null ? "" : user.website(), "type", "guest",
-                "avatar", user.avatarUrl() == null ? "/artalk/icons/guest.svg" : user.avatarUrl());
-        // 昵称等用户资料不可直接插入内联脚本，尤其要防止结束 script 标签。
-        String payload = json.writeValueAsString(data).replace("<", "\\u003c");
-        return """
-                if (window.opener) {
-                    const data = %s;
-                    data.avatar = new URL('../../..' + data.avatar, location.href).href;
-                    window.opener.postMessage({type:'userInfo', data}, '%s');
-                }
-                """.formatted(payload, origin);
-    }
-
-    private static final String NATIVE_CALLBACK = """
-            if (window.opener) {
-                window.opener.postMessage({type:'nightcord:login',token:'%s'},'%s');
-                window.close();
-            }
-            """;
-
-    // 官方插件会轮询弹窗，收到成功消息后由插件关闭窗口。
-    private static final String ARTALK_CALLBACK = """
-            const origin = '%2$s';
-            function reply(event) {
-                if (!window.opener || event.source !== window.opener || event.origin !== origin
-                    || event.data?.type !== 'ATK_LOGIN') return;
-                window.removeEventListener('message', reply);
-                window.opener.postMessage({type:'ATK_AUTH_CALLBACK',payload:'%1$s'}, origin);
-            }
-            window.addEventListener('message', reply);
-            """;
 
     private boolean matchesProtocol(OAuth2AuthenticationToken token) {
         String protocol = token.getPrincipal() instanceof OidcUser ? "OIDC" : "OAuth2";

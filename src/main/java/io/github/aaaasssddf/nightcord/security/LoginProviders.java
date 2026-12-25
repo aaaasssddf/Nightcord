@@ -33,13 +33,8 @@ public class LoginProviders {
                 if (!(item instanceof ClientRegistration client)
                         || !AuthorizationGrantType.AUTHORIZATION_CODE.equals(client.getAuthorizationGrantType())) continue;
                 String id = client.getRegistrationId();
-                if (!id.matches("[A-Za-z0-9_-][A-Za-z0-9._-]*")) {
-                    throw new IllegalArgumentException("Invalid external login registration ID");
-                }
-                if (QqOAuthClient.REGISTRATION_ID.equals(id) && (missing(client.getClientId()) || missing(client.getClientSecret()))) {
-                    throw new IllegalArgumentException("启用 qq 配置前请设置 QQ_APP_ID 和 QQ_APP_KEY");
-                }
-                String protocol = client.getScopes().contains(OidcScopes.OPENID) ? "OIDC" : "OAuth2";
+                checkRegistrationId(id);
+                String protocol = isOidc(client) ? "OIDC" : "OAuth2";
                 available.add(new Option(id, client.getClientName(), protocol, START + "/" + id));
             }
         }
@@ -50,8 +45,15 @@ public class LoginProviders {
         return options;
     }
 
-    private static boolean missing(String value) {
-        return value == null || value.isBlank() || value.startsWith("${");
+    static void checkRegistrationId(String id) {
+        if (id == null || !id.matches("[A-Za-z0-9_-][A-Za-z0-9._-]*")) {
+            throw new IllegalArgumentException("Invalid external login registration ID");
+        }
+    }
+
+    static boolean isOidc(ClientRegistration client) {
+        // OAuth 渠道可以省略 scope，此时 Spring 可能返回 null。
+        return client.getScopes() != null && client.getScopes().contains(OidcScopes.OPENID);
     }
 
     // 渠道发现、授权发起和弹窗回调必须使用同一份来源白名单。

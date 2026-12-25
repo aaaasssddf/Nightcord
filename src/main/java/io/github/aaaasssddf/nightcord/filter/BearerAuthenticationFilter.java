@@ -1,5 +1,6 @@
 package io.github.aaaasssddf.nightcord.filter;
 
+import io.github.aaaasssddf.nightcord.adapter.FrontendAdapters;
 import io.github.aaaasssddf.nightcord.service.SessionService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,17 +19,16 @@ import java.util.regex.Pattern;
 public class BearerAuthenticationFilter extends OncePerRequestFilter {
     private static final Pattern BEARER = Pattern.compile("(?i:Bearer) +([A-Za-z0-9_-]{43})");
     private final SessionService sessions;
+    private final FrontendAdapters frontends;
 
-    public BearerAuthenticationFilter(SessionService sessions) {
+    public BearerAuthenticationFilter(SessionService sessions, FrontendAdapters frontends) {
         this.sessions = sessions;
+        this.frontends = frontends;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        // Artalk 在初始化时也会携带旧令牌。必须能先读到插件配置，才能处理会话过期。
-        if (!"GET".equals(request.getMethod())) return false;
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.equals("/api/v2/conf") || path.equals("/api/v2/conf/auth/providers");
+        return frontends.ignoresBearer(request);
     }
 
     @Override
@@ -45,16 +45,7 @@ public class BearerAuthenticationFilter extends OncePerRequestFilter {
             var account = match.matches() ? sessions.authenticate(match.group(1)).orElse(null) : null;
             if (account == null) {
                 // 登录会话失效后应拒绝请求，避免意外以游客身份发评。
-                String path = request.getRequestURI().substring(request.getContextPath().length());
-                if (path.startsWith("/api/v2/")) {
-                    unauthorized(response, """
-                            {"message":"登录已失效，请重新登录","nightcord_session_expired":true,"can_retry":%s}
-                            """.formatted("GET".equals(request.getMethod())));
-                } else if (path.matches("/(?:waline/[^/]+/)?api/(comment|article)")) {
-                    unauthorized(response, "{\"errno\":401,\"errmsg\":\"登录已失效，请重新登录\"}");
-                } else {
-                    unauthorized(response);
-                }
+                unauthorized(response, frontends.forRequest(request).expiredSession("GET".equals(request.getMethod())));
                 return;
             }
             var context = SecurityContextHolder.createEmptyContext();
@@ -66,7 +57,7 @@ public class BearerAuthenticationFilter extends OncePerRequestFilter {
     }
 
     public static void unauthorized(HttpServletResponse response) throws IOException {
-        unauthorized(response, "{\"message\":\"Missing, invalid or expired session\"}");
+        unauthorized(response, FrontendAdapters.NATIVE.expiredSession(false));
     }
 
     private static void unauthorized(HttpServletResponse response, String body) throws IOException {
