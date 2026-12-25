@@ -21,6 +21,7 @@
         <maven.compiler.target>21</maven.compiler.target>
         <mybatis-plus.version>3.5.18</mybatis-plus.version>
         <sqlite-jdbc.version>3.54.1.0</sqlite-jdbc.version>
+        <aws-sdk.version>2.61.7</aws-sdk.version>
     </properties>
     <dependencies>
         <dependency>
@@ -78,6 +79,11 @@
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
             <version>3.4.0</version>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>${aws-sdk.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

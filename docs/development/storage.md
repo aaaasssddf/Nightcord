@@ -2,7 +2,7 @@
 
 [返回二次开发指南](README.md) · [管理与附件 API](../management.md)
 
-如果需求是把附件保存到分目录、本地挂载盘或对象存储，扩展 [`AttachmentStorage`](../../src/main/java/io/github/aaaasssddf/nightcord/storage/AttachmentStorage.java)。若要让评论、用户和会话使用另一种数据库，直接看[扩展关系数据库](#扩展关系数据库)。
+本地目录和 S3 均可直接[通过环境变量启用](../management.md#附件存储配置)。若需要按目录分片或接入其他存储协议，扩展 [`AttachmentStorage`](../../src/main/java/io/github/aaaasssddf/nightcord/storage/AttachmentStorage.java)。若要让评论、用户和会话使用另一种数据库，直接看[扩展关系数据库](#扩展关系数据库)。
 
 ## 存储接口的职责
 
@@ -10,7 +10,7 @@
 
 | 数据 | 访问路径 | 换附件存储时的处理 |
 | --- | --- | --- |
-| 原始附件内容 | `AttachmentStorage` → [`LocalAttachmentStorage`](../../src/main/java/io/github/aaaasssddf/nightcord/storage/LocalAttachmentStorage.java) | 实现新的策略并按 UUID 迁移 |
+| 原始附件内容 | `AttachmentStorage` → [`LocalAttachmentStorage`](../../src/main/java/io/github/aaaasssddf/nightcord/storage/LocalAttachmentStorage.java) 或 [`S3AttachmentStorage`](../../src/main/java/io/github/aaaasssddf/nightcord/storage/S3AttachmentStorage.java) | 按 UUID 迁移内容，再切换策略 |
 | 原文件名、媒体类型、大小、所属评论 | [`AttachmentRepository`](../../src/main/java/io/github/aaaasssddf/nightcord/repository/AttachmentRepository.java) → [`SqlAttachmentRepository`](../../src/main/java/io/github/aaaasssddf/nightcord/repository/sql/SqlAttachmentRepository.java) | 继续使用 `attachments` 表 |
 | 登录用户及游客头像 | [`AvatarService`](../../src/main/java/io/github/aaaasssddf/nightcord/service/AvatarService.java) → [`AvatarRepository`](../../src/main/java/io/github/aaaasssddf/nightcord/repository/AvatarRepository.java) | 仍由数据库保存，不随附件迁移 |
 
@@ -104,24 +104,20 @@ $env:NIGHTCORD_STORAGE_ROOT = './target/sharded-files'
 
 ## 接入对象存储
 
-现有应用只内置 `local`。以下以 S3 或兼容 S3 API 的服务（如 MinIO）为例，说明如何新增 `s3` 适配器。前端仍通过 Nightcord 上传和下载，桶保持私有，数据库继续保存元数据。
-
-1. 在 [`pom.xml`](../../pom.xml) 引入目标服务的 Java SDK。在 `storage` 包新增 `S3AttachmentStorage implements AttachmentStorage`，标注 `@AttachmentStorageAdapter(type = "s3")`。客户端配置也按 `nightcord.storage.type=s3` 有条件地加载。通过构造器传入客户端、桶名和固定前缀，统一用 `attachments/<UUID>` 作为对象键。
-2. 用部署环境配置服务端点、区域、桶和前缀。凭据从运行环境的身份或密钥配置获取。使用 Compose 时同步声明所需的配置项和密钥挂载，避免把密钥写入镜像、仓库或前端。
-3. 按桶的用途声明支持的类别，并按下表实现三个读写方法。在隔离测试桶中验证后，按[迁移步骤](#远程存储与迁移)搬迁已有文件。部署包含新适配器的构建并设置 `NIGHTCORD_STORAGE_TYPE=s3`。在现有版本直接设置该值会导致应用启动失败。
+设置 `NIGHTCORD_STORAGE_TYPE=s3` 时，[`S3StorageConfig`](../../src/main/java/io/github/aaaasssddf/nightcord/config/S3StorageConfig.java) 创建 AWS SDK for Java 2.x 的 `S3Client`，应用关闭时由 Spring 释放。[`S3AttachmentStorage`](../../src/main/java/io/github/aaaasssddf/nightcord/storage/S3AttachmentStorage.java) 通过构造器接收客户端、桶名和前缀，沿用接口默认的图片、音频和视频三类。使用方法见 [S3 部署说明](../docker.md#使用-s3-存储附件)。
 
 | 方法 | 对象存储操作与注意事项 |
 | --- | --- |
-| `save` | 用 [PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) 写入，传入[准确的流长度](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/best-practices-s3-uploads.html)。在支持条件写入的桶上使用 `If-None-Match: *` 防止覆盖。针对兼容服务先验证该条件生效，不能靠先查再写保证并发下的独占创建。 |
-| `open` | 先用 [HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html) 获取长度，仅将确认缺失的对象映射为 `NoSuchFileException`。缺少列桶权限时，对象不存在也可能返回 403，不能把所有 403 当成 404。用 Spring `AbstractResource` 封装长度，每次 `getInputStream()` 用 GetObject 打开新流，验证音视频拖动时的 Range 响应。 |
-| `delete` | 用 DeleteObject 按键删除。重复删除保持幂等，网络或权限错误转换成 `IOException`。如果启用了对象版本控制，还要按保留要求处理历史版本。 |
+| `save` | 暂存至临时文件，核对[实际字节数](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/best-practices-s3-uploads.html)，再用 [PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) 和 `If-None-Match: *` 独占创建。为并发上传预留临时磁盘空间。使用兼容服务前，在隔离桶中验证同一键的第二次条件写入失败且原内容不变。 |
+| `open` | 用 [HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html) 查询长度。缺失时抛 `NoSuchFileException`，权限错误和超时按存储故障处理。返回的 `Resource` 每次开流都重新请求对象。 |
+| `delete` | 用 [DeleteObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObject.html) 按键删除，重复删除保持幂等。开启版本控制的桶可能保留历史版本，需单独管理保留期限。 |
 
 ## 远程存储与迁移
 
-- **上传失败**。服务在 `save` 成功后才注册回滚清理，然后写入元数据。若远程上传中途失败，策略要自行中止分片上传、清理本次临时对象。数据库回滚只能补偿已成功返回的写入。
+- **上传失败**。服务在 `save` 成功后才注册回滚清理，然后写入元数据。远程写入结果不明时，需核对对象与数据库记录，避免误删同键的旧对象。
 - **删除失败**。主动删除时，服务先删除元数据，事务提交后再执行 `storage.delete`。回调遇到 `IOException` 只记录日志，没有自动重试。远程存储应限制请求超时，安排失败重试或定期核对孤立对象。上传期间评论行被锁定，避免无限重试。
 - **下载与审核**。远程实现可先查询对象元数据，再返回延迟开流的 `Resource`。保持桶私有，前端继续请求 `/api/attachments/{id}`。管理员可预览待审内容，公开下载需通过评论及祖先的可见性检查。
-- **切换已有实例**。[`AttachmentEntity`](../../src/main/java/io/github/aaaasssddf/nightcord/entity/AttachmentEntity.java) 没有存储后端字段。先停写并备份数据库与附件，按 UUID 复制到目标布局，核对数量、大小和内容，再切换配置。保留源数据直到验证通过。只改配置会让旧附件在新位置查找失败。
+- **切换已有实例**。[`AttachmentEntity`](../../src/main/java/io/github/aaaasssddf/nightcord/entity/AttachmentEntity.java) 没有存储后端字段。先停写并备份数据库与附件，按 UUID 复制到目标布局，例如从 `/data/files/<UUID>` 复制到桶内的 `attachments/<UUID>`。核对数量、大小和内容后再切换配置。保留源数据，抽查旧附件下载及审核权限，通过后再恢复写入。
 
 ## 扩展关系数据库
 
@@ -134,8 +130,8 @@ $env:NIGHTCORD_STORAGE_ROOT = './target/sharded-files'
 ## 回归验证
 
 ```powershell
-.\mvnw.cmd "-Dtest=AttachmentStorageAdapterTest,AttachmentTest,AttachmentRepositoryTest" test
+.\mvnw.cmd "-Dtest=AttachmentStorageAdapterTest,S3AttachmentStorageTest,AttachmentTest,AttachmentRepositoryTest" test
 .\mvnw.cmd "-Dtest=DatabaseSchemaTest,PageViewDialectTest,CommentSchemaUpgradeTest,IdentitySchemaUpgradeTest" test
 ```
 
-[`AttachmentTest`](../../src/test/java/io/github/aaaasssddf/nightcord/controller/AttachmentTest.java) 含本地布局断言。给新策略另建测试，使用 `@TempDir` 或隔离的测试桶，覆盖重复写同一个 UUID、声明长度不符、数据库回滚、重复删除、缺失文件 404、审核前后可见性，以及 HEAD 和 Range。数据库方言测试 [`PageViewDialectTest`](../../src/test/java/io/github/aaaasssddf/nightcord/repository/PageViewDialectTest.java) 使用模拟的 JDBC 元数据，还需在目标数据库实测并发递增和事务回滚。
+[`S3AttachmentStorageTest`](../../src/test/java/io/github/aaaasssddf/nightcord/storage/S3AttachmentStorageTest.java) 在本机模拟 S3 HTTP 接口，无需云凭证。[`AttachmentTest`](../../src/test/java/io/github/aaaasssddf/nightcord/controller/AttachmentTest.java) 含本地布局断言。上线前在隔离桶中验证条件写入、下载、Range、审核权限和删除。数据库方言测试 [`PageViewDialectTest`](../../src/test/java/io/github/aaaasssddf/nightcord/repository/PageViewDialectTest.java) 使用模拟的 JDBC 元数据，还需在目标数据库实测并发递增和事务回滚。

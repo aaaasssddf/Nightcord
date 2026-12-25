@@ -57,7 +57,7 @@ docker compose up -d --build --wait
 docker compose logs nightcord
 ```
 
-打开[健康检查](http://127.0.0.1:8080/actuator/health)或[管理页](http://127.0.0.1:8080/admin/index.html)。默认仅本机访问，使用 SQLite 和游客评论。管理员为 `admin`，随机密码见启动日志。SQLite 和附件保存在同一个 Docker 数据卷中，和本地开发数据分开。
+打开[健康检查](http://127.0.0.1:8080/actuator/health)或[管理页](http://127.0.0.1:8080/admin/index.html)。默认仅本机访问，使用 SQLite 和游客评论。管理员为 `admin`，随机密码见启动日志。默认配置下，SQLite 和本地附件保存在同一个 Docker 数据卷中，和本地开发数据分开。
 
 要开通 GitHub、QQ、Google 或通用 OIDC，可按 [.env.example](.env.example) 创建根目录 `.env`，也可用 `docker run -e` 传入凭证。修改后重新创建容器即可。详见 [Docker 部署与登录配置](docs/docker.md)。
 
@@ -93,6 +93,8 @@ Artalk 游客可点击昵称旁的「头像」[选择本地图片](docs/accounts
 启动后使用浏览器打开 [Nightcord 管理页](http://127.0.0.1:8080/admin/index.html)。管理员可以按状态、站点或文章筛选，查看待审图片、播放音视频，执行审核、置顶和删除。右上角的“导入历史评论”先预检文件，再等待你确认写入。使用远程服务器时请启用 HTTPS。
 
 演示页的原生表单能给同一篇文章提交图片、音频或视频。审核通过后可在三个组件中查看。上传步骤、文件目录和接口说明见 [管理和附件 API](docs/management.md)。
+
+附件默认写入本地目录。设置 `NIGHTCORD_STORAGE_TYPE=s3` 并[配置私有存储桶](docs/management.md#附件存储配置)即可使用 S3。一次只启用一种存储策略。已有实例切换前请[按 UUID 迁移附件](docs/development/storage.md#远程存储与迁移)。评论、附件元数据和头像仍保存在数据库中。
 
 ### 命令行审核
 

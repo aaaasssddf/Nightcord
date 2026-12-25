@@ -1,5 +1,6 @@
 package io.github.aaaasssddf.nightcord.storage;
 
+import io.github.aaaasssddf.nightcord.config.S3StorageConfig;
 import io.github.aaaasssddf.nightcord.entity.AttachmentType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -9,6 +10,7 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -27,16 +29,38 @@ class AttachmentStorageAdapterTest {
     record Client(AttachmentStorage storage) {}
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(LocalAttachmentStorage.class, MemoryStorage.class, Client.class);
+            .withUserConfiguration(LocalAttachmentStorage.class, S3StorageConfig.class,
+                    S3AttachmentStorage.class, MemoryStorage.class, Client.class);
 
     @Test
     void localIsTheOnlyDefault() {
         runner.run(context -> {
-            assertThat(context).hasSingleBean(AttachmentStorage.class);
+            assertThat(context).hasSingleBean(AttachmentStorage.class).doesNotHaveBean(S3Client.class);
             var storage = context.getBean(Client.class).storage();
             assertThat(storage).isInstanceOf(LocalAttachmentStorage.class);
             assertThat(storage.supportedTypes()).containsExactlyInAnyOrder(AttachmentType.values());
         });
+    }
+
+    @Test
+    void s3UsesOneClientAndDoesNotInitializeLocalStorage() {
+        runner.withPropertyValues("nightcord.storage.type=s3", "nightcord.storage.root=",
+                "nightcord.storage.s3.bucket=nightcord", "nightcord.storage.s3.prefix=attachments",
+                "nightcord.storage.s3.region=us-east-1", "nightcord.storage.s3.path-style=true",
+                "nightcord.storage.s3.endpoint=http://127.0.0.1:9000").run(context -> {
+            assertThat(context).hasSingleBean(AttachmentStorage.class).hasSingleBean(S3Client.class)
+                    .doesNotHaveBean(LocalAttachmentStorage.class);
+            assertThat(context.getBean(Client.class).storage()).isInstanceOf(S3AttachmentStorage.class);
+        });
+    }
+
+    @Test
+    void missingBucketFailsWhenS3IsSelected() {
+        runner.withPropertyValues("nightcord.storage.type=s3", "nightcord.storage.s3.bucket=",
+                "nightcord.storage.s3.prefix=", "nightcord.storage.s3.region=us-east-1",
+                "nightcord.storage.s3.path-style=false", "nightcord.storage.s3.endpoint=").run(context ->
+                assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(IllegalArgumentException.class)
+                        .hasRootCauseMessage("S3 存储桶名称不能为空"));
     }
 
     @Test

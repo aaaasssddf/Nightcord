@@ -10,6 +10,12 @@ nightcord:
     root: ${NIGHTCORD_STORAGE_ROOT:./nightcord-files}
     max-bytes: ${NIGHTCORD_MAX_BYTES:20971520}
     max-per-comment: ${NIGHTCORD_MAX_PER_COMMENT:5}
+    s3:
+      bucket: ${NIGHTCORD_S3_BUCKET:}
+      region: ${NIGHTCORD_S3_REGION:us-east-1}
+      endpoint: ${NIGHTCORD_S3_ENDPOINT:}
+      prefix: ${NIGHTCORD_S3_PREFIX:attachments}
+      path-style: ${NIGHTCORD_S3_PATH_STYLE:false}
 
 server:
   port: ${SERVER_PORT:8080}

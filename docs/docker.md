@@ -38,6 +38,27 @@ Invoke-RestMethod http://127.0.0.1:8080/api/auth/providers
 
 返回的列表只包含已启用的外部渠道，游客模式下为空。仅执行 [`docker compose restart`](https://docs.docker.com/reference/cli/docker/compose/restart/) 不会重新读取配置。
 
+## 使用 S3 存储附件
+
+默认使用本地存储。切换前先创建私有桶。已有实例请先[停写并迁移附件](development/storage.md#远程存储与迁移)，应用不会自动复制或回退到本地。为每个实例使用独立的桶或前缀。
+
+在根目录 `.env` 中加入以下配置，将示例桶名和区域替换为实际值。
+
+```dotenv
+NIGHTCORD_STORAGE_TYPE=s3
+NIGHTCORD_S3_BUCKET=nightcord-example
+NIGHTCORD_S3_REGION=us-east-1
+NIGHTCORD_S3_PREFIX=attachments
+```
+
+Amazon S3 默认按区域选择服务地址。使用 MinIO 等兼容服务时，按服务商要求设置 `NIGHTCORD_S3_ENDPOINT` 和 `NIGHTCORD_S3_PATH_STYLE`。例如，同一 Docker 网络内的测试服务可用 `http://minio:9000` 和 `true`。公网端点请用 HTTPS。Compose 只启动 Nightcord。
+
+应用使用 [AWS SDK 默认凭证链](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/credentials-chain.html)。可使用容器可访问的角色凭证，或在运行环境中提供 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`。使用临时凭证时还需要 `AWS_SESSION_TOKEN`。Compose 已转发这些变量。请勿将密钥提交到仓库或提供给评论组件。
+
+授权应用对目标前缀执行 [`s3:PutObject`、`s3:GetObject` 和 `s3:DeleteObject`](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html)。若需要 Amazon S3 明确返回对象缺失的 404，注意 [HeadObject 对 `s3:ListBucket` 的权限要求](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)。
+
+首次构建执行 `docker compose up -d --build --wait`。仅修改运行参数时执行 `docker compose up -d --wait`。按[上传示例](management.md#给一条评论添加附件)提交测试文件，在桶中检查 `attachments/<附件 UUID>`，再验证审核、访问和删除。兼容服务还需验证[条件写入](development/storage.md#接入对象存储)。应用健康检查不会代替这些读写测试。
+
 ## 直接使用 docker run
 
 也可以单独运行镜像。下面用 PowerShell 7 在终端输入 GitHub 凭证，通过 `-e 变量名` 传给容器。请确保同一宿主机端口只运行一个实例。
@@ -66,7 +87,7 @@ Remove-Item Env:GITHUB_CLIENT_SECRET
 
 ## 数据与数据库
 
-- Compose 的 `data` 卷挂载到 `/data`，包含 `nightcord.db`、SQLite 日志和 `files/` 附件目录。执行 `docker compose down` 会保留数据，添加 `-v` 会删除卷。备份前先停服务，再备份整个卷。
+- Compose 的 `data` 卷挂载到 `/data`，默认保存 `nightcord.db`、SQLite 日志和 `files/` 附件目录。执行 `docker compose down` 会保留数据，添加 `-v` 会删除卷。备份前先停服务，再备份整个卷。使用 S3 时还需单独备份桶中对象。
 - 首次启动使用新卷，不会导入本地开发库。Compose 默认的项目卷和上面 `docker run` 的 `nightcord-data` 是两个独立的卷。不要让多个实例同时写入同一个 SQLite 库。
-- 连接已有 MySQL 或 PostgreSQL 时，将 `sqlite` 改为 `mysql` 或 `postgres`，设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 和 `ADMIN_PASSWORD`。附件仍保存在数据卷中，数据库需单独备份。Compose 只启动 Nightcord。
+- 连接已有 MySQL 或 PostgreSQL 时，将 `sqlite` 改为 `mysql` 或 `postgres`，设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 和 `ADMIN_PASSWORD`。数据库需单独备份。更换数据库不影响附件的存储位置。
 - 容器内的 `localhost` 指向容器本身。同一 Docker 网络可以使用数据库服务名。连接 [Docker Desktop 宿主机](https://docs.docker.com/desktop/features/networking/)上的数据库可用 `jdbc:mysql://host.docker.internal:3306/nightcord` 或 `jdbc:postgresql://host.docker.internal:5432/nightcord`。确认目标库后按照[建表和升级说明](../README.md#mysql-与-postgresql)设置 `DB_INIT_MODE`。

@@ -28,11 +28,12 @@ flowchart LR
     PA -.-> PC[GithubPlatformAdapter / GooglePlatformAdapter / QqPlatformAdapter]
     AS[AttachmentService] --> ST[AttachmentStorage]
     ST -.-> LS[LocalAttachmentStorage]
+    ST -.-> S3[S3AttachmentStorage]
 ```
 
 实线表示依赖或查找，虚线从接口指向实现。前三组支持多个 Bean 同时注册，附件存储按配置选择一个。启动时会检查重复的前端 ID、相同方法与路径、OAuth 注册 ID 和平台标识。
 
-- **存储使用策略模式**。Spring 按配置挑选一个实现，`AttachmentService` 只依赖接口。只要文件读写行为符合约定，上传、审核和下载接口都可以复用。
+- **存储使用策略模式**。Spring 按配置选择本地文件或 [S3 对象存储](storage.md#接入对象存储)，`AttachmentService` 只依赖接口。只要文件读写行为符合约定，上传、审核和下载接口都可以复用。
 - **登录按协议选择策略**。多个渠道可以同时启用。Spring Security 负责与平台通信，`AuthService` 根据认证结果选择身份策略。排查问题时，先判断失败发生在平台通信、身份提取还是本站会话签发阶段。
 - **前端使用适配器模式**。Controller 把协议数据转换成共同的查询和发布调用。`FrontendAdapter` 描述对应接口的访问规则、异常和登录回调。适配器声明须与 Controller 的路径及方法一致，声明本身不会创建 HTTP 接口。
 

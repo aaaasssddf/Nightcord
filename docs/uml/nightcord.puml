@@ -51,7 +51,7 @@ legend bottom
 !endif
 endlegend
 
-' 项目具名类型 177 个，外部父类型 7 个。不展开外部成员、匿名类及编译器生成的方法。
+' 项目具名类型 180 个，外部父类型 7 个。不展开外部成员、匿名类及编译器生成的方法。
 ' 类型名以包为单位显示，嵌套类型保留宿主名。每条连线旁的源码注释提供引用依据。
 
 ' ─── 根包  /  启动与基础支持 ───
@@ -91,6 +91,10 @@ package "config  /  启动与基础支持" as P_config #F3F5F8 {
   class "MybatisPlusConfig" as config_MybatisPlusConfig {
     + databaseIdProvider() : DatabaseIdProvider
     + mybatisPlusInterceptor() : MybatisPlusInterceptor
+  }
+  ' S3StorageConfig.java · 14  public
+  class "S3StorageConfig" as config_S3StorageConfig {
+    + s3Client(region : String, endpoint : String, pathStyle : boolean) : S3Client
   }
   ' SecurityConfig.java · 33  public
   class "SecurityConfig" as config_SecurityConfig {
@@ -1357,6 +1361,11 @@ package "storage  /  持久化与存储" as P_storage #FFF6EF {
     + type() : String
     + matchIfMissing() : boolean
   }
+  ' AttachmentStreams.java · 8  final
+  class "AttachmentStreams" as storage_AttachmentStreams {
+    - AttachmentStreams()
+    ~ {static} copyExactly(data : InputStream, output : OutputStream, size : long) : void
+  }
   ' LocalAttachmentStorage.java · 21  public
   class "LocalAttachmentStorage" as storage_LocalAttachmentStorage {
     - {static} SUPPORTED_TYPES : Set<AttachmentType>
@@ -1364,6 +1373,17 @@ package "storage  /  持久化与存储" as P_storage #FFF6EF {
     + LocalAttachmentStorage(root : String)
     + supportedTypes() : Set<AttachmentType>
     - path(id : UUID) : Path
+    + save(id : UUID, data : InputStream, size : long) : void
+    + open(id : UUID) : Resource
+    + delete(id : UUID) : void
+  }
+  ' S3AttachmentStorage.java · 21  public
+  class "S3AttachmentStorage" as storage_S3AttachmentStorage {
+    - {static} LOG : Logger
+    - client : S3Client
+    - bucket : String
+    - prefix : String
+    + S3AttachmentStorage(client : S3Client, bucket : String, prefix : String)
     + save(id : UUID, data : InputStream, size : long) : void
     + open(id : UUID) : Resource
     + delete(id : UUID) : void
@@ -1830,7 +1850,7 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   exception_CommentException -[#B45626]-|> java_lang_RuntimeException
 !endif
 
-' ─── 实现 · 39 ───
+' ─── 实现 · 40 ───
 !if $shown("support", "config") && $shown("external", "external") && $cross
   ' implements:InitializingBean
   config_CommentSchemaUpgrade .[#B45626].|> org_springframework_beans_factory_InitializingBean
@@ -1916,6 +1936,8 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
 !if $shown("data", "storage")
   ' implements:AttachmentStorage
   storage_LocalAttachmentStorage .[#345D9B].|> storage_AttachmentStorage
+  ' implements:AttachmentStorage
+  storage_S3AttachmentStorage .[#345D9B].|> storage_AttachmentStorage
 !endif
 !if $shown("model", "entity")
   ' implements:AuthIdentity, constructor:External
@@ -2194,7 +2216,7 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
   dto_CommentResponse -[#345D9B]-> dto_AttachmentInfo
 !endif
 
-' ─── 使用依赖 · 246 ───
+' ─── 使用依赖 · 249 ───
 !if $uses
 !if $shown("support", "root") && $shown("data", "mapper") && $cross
   ' annotation:NightcordApplication
@@ -2755,6 +2777,12 @@ package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F
 !if $shown("data", "storage")
   ' annotation:LocalAttachmentStorage
   storage_LocalAttachmentStorage .[#345D9B].> storage_AttachmentStorageAdapter
+  ' method:save
+  storage_LocalAttachmentStorage .[#345D9B].> storage_AttachmentStreams
+  ' annotation:S3AttachmentStorage
+  storage_S3AttachmentStorage .[#345D9B].> storage_AttachmentStorageAdapter
+  ' method:save
+  storage_S3AttachmentStorage .[#345D9B].> storage_AttachmentStreams
 !endif
 !if $shown("data", "storage") && $shown("model", "entity") && $cross
   ' method:supportedTypes

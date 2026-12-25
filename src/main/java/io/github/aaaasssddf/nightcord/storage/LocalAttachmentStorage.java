@@ -46,15 +46,7 @@ public class LocalAttachmentStorage implements AttachmentStorage {
         Path file = path(id);
         var stream = Files.newOutputStream(file, CREATE_NEW, WRITE, NOFOLLOW_LINKS);
         try (stream) {
-            byte[] buffer = new byte[16384];
-            long remaining = size;
-            int n;
-            while ((n = data.read(buffer)) != -1) {
-                remaining -= n;
-                if (remaining < 0) throw new IOException("Attachment exceeds declared size");
-                stream.write(buffer, 0, n);
-            }
-            if (remaining != 0) throw new IOException("Incomplete attachment");
+            AttachmentStreams.copyExactly(data, stream, size);
         } catch (IOException | RuntimeException error) {
             try {
                 Files.deleteIfExists(file);

@@ -34,23 +34,32 @@ Invoke-RestMethod -Method Post -Uri "$base/api/comments/$($draft.id)/attachments
 | `DELETE /api/admin/comments/{id}` | 软删除评论，保留回复及文件 |
 | `PATCH /api/admin/comments/{id}/restore` | 将已删除、已拒绝或垃圾评论恢复为待审，需重新审核 |
 | `GET /api/admin/attachments/{id}` | 管理员预览，包括未公开的文件 |
-| `DELETE /api/admin/attachments/{id}` | 永久删除单个附件，提交后清理对应文件 |
+| `DELETE /api/admin/attachments/{id}` | 永久删除附件记录，事务提交后清理对应文件或对象。启用 S3 版本控制时，历史版本可能保留 |
 | `GET /api/attachments/{id}` | 公开读取可见评论的附件，支持 HEAD、Range。隐藏的文件对访客返回 404 |
 
 状态筛选支持 `PENDING`、`APPROVED`、`REJECTED`、`SPAM`、`DELETED` 和 `ALL`。只有评论和全部祖先均已通过时，公众才可查看该评论和附件。隐藏一条评论不会修改下级回复各自的状态。恢复父评论并再次通过审核后，原本已批准的后代才重新出现。已删除的评论必须先恢复。
 
-## 本地存储
+## 附件存储配置
+
+每次启动只使用一种存储策略。原始文件名、媒体类型和大小保存在数据库中。已有实例切换存储类型、目录、桶或前缀前，先[迁移旧附件](development/storage.md#远程存储与迁移)。修改配置不会搬迁文件。
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `NIGHTCORD_STORAGE_TYPE` | `local` | 当前提供的存储实现 |
-| `NIGHTCORD_STORAGE_ROOT` | `./nightcord-files` | 以应用工作目录为基准，建议部署时设置固定绝对路径 |
+| `NIGHTCORD_STORAGE_TYPE` | `local` | 本地文件用 `local`，对象存储用 `s3` |
+| `NIGHTCORD_STORAGE_ROOT` | `./nightcord-files` | 仅本地存储使用。相对路径以应用工作目录为基准，Docker 镜像默认使用 `/data/files` |
+| `NIGHTCORD_S3_BUCKET` | 空 | 选用 S3 时必填。提前创建私有桶，填写桶名 |
+| `NIGHTCORD_S3_REGION` | `us-east-1` | 填写桶所在区域或兼容服务要求的签名区域 |
+| `NIGHTCORD_S3_ENDPOINT` | 空 | Amazon S3 默认留空。兼容服务填写容器或应用可访问的服务地址，不含桶名 |
+| `NIGHTCORD_S3_PREFIX` | `attachments` | 默认对象键为 `attachments/<UUID>`。前缀为空时直接使用 UUID |
+| `NIGHTCORD_S3_PATH_STYLE` | `false` | 兼容服务要求以路径访问桶时设为 `true` |
 | `NIGHTCORD_MAX_BYTES` | `20971520` | 每个文件最大 20 MiB，按字节设置 |
 | `NIGHTCORD_REQUEST_LIMIT` | `21MB` | 整个 multipart 请求的上限，需预留表单开销 |
 | `NIGHTCORD_MAX_PER_COMMENT` | `5` | 单条评论附件上限 |
 | `NIGHTCORD_PUBLIC_URL` | 空 | 生成第三方组件附件链接的地址，留空使用本次请求的服务地址。反向代理部署建议设置为公开的 HTTPS 地址 |
 
-文件以 UUID 命名，原始文件名只作为元数据。请把存储目录放在静态网站目录之外，备份时同时保存数据库和目录。移动目录时一并复制旧文件，修改配置本身不会搬迁文件。上传事务回滚时清理新文件。永久删除提交后若磁盘操作失败，应用会记录错误，可能留下孤立文件。
+本地文件以 UUID 命名，存储目录应放在静态网站目录之外。使用 S3 时，前端仍访问 Nightcord 的附件接口，`NIGHTCORD_PUBLIC_URL` 填后端地址。凭证、访问权限和示例见 [S3 部署说明](docker.md#使用-s3-存储附件)。
+
+备份时同时保存数据库和对应的文件目录或桶中对象。上传回滚会触发新附件清理。永久删除提交后若清理失败，应用会记录错误，可能留下孤立文件或对象。
 
 ## 可上传的附件格式
 
@@ -62,6 +71,6 @@ Invoke-RestMethod -Method Post -Uri "$base/api/comments/$($draft.id)/attachments
 | 音频 | MPEG 音频（如 MP3）、WAV、Ogg、部分 MP4 音频 | Ogg 识别 Opus 或 Vorbis。MP4 容器优先按视频品牌匹配，其余仅接受检测为 `audio/mp4` 的文件 |
 | 视频 | 部分 MP4、WebM | MP4 检查 `ftyp` 和品牌白名单，WebM 需检测到 VP8、VP9 或 AV1 视频轨标记 |
 
-内置本地存储接收表中的全部类别。自定义[存储策略可声明支持的类别](development/storage.md#声明支持的附件类别)，例如只接收图片。被当前策略拒绝的上传同样返回 HTTP 415，不会转存到其他位置。收窄类别不影响已有附件的下载与删除。
+本地存储和 S3 均接收表中的全部类别。自定义[存储策略可声明支持的类别](development/storage.md#声明支持的附件类别)，例如只接收图片。被当前策略拒绝的上传同样返回 HTTP 415，不会转存到其他位置。收窄类别不影响已有附件的下载与删除。
 
 文件头检查不能保证文件可完整解码，也不进行转码或病毒扫描。对公网开放上传前建议配置请求频率限制和存储配额。
