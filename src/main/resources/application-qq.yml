@@ -1,0 +1,20 @@
+# QQ 互联网站应用。回调地址应与 QQ 互联控制台中登记的公开地址一致。
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          qq:
+            provider: qq
+            client-name: QQ
+            client-id: ${QQ_APP_ID}
+            client-secret: ${QQ_APP_KEY}
+            authorization-grant-type: authorization_code
+            redirect-uri: "${NIGHTCORD_LOGIN_BASE:{baseUrl}}/login/oauth2/code/{registrationId}"
+            scope: get_user_info
+        provider:
+          qq:
+            authorization-uri: https://graph.qq.com/oauth2.0/authorize
+            token-uri: https://graph.qq.com/oauth2.0/token
+            user-info-uri: https://graph.qq.com/user/get_user_info
+            user-name-attribute: id

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.aaaasssddf.nightcord.mapper.AvatarMapper">
+    <!-- SQLite 驱动不支持 getBlob，统一用 getBytes 读取头像。 -->
+    <resultMap id="image" type="io.github.aaaasssddf.nightcord.mapper.AvatarMapper$Image">
+        <constructor>
+            <arg column="image_data" javaType="_byte[]" typeHandler="org.apache.ibatis.type.ByteArrayTypeHandler"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findByKey" resultMap="image">
+        SELECT image_data FROM user_avatars WHERE avatar_key = #{key}
+    </select>
+
+    <delete id="deleteByUserId">
+        DELETE FROM user_avatars WHERE user_id = #{userId}
+    </delete>
+
+    <insert id="insertUser">
+        INSERT INTO user_avatars(user_id, avatar_key, image_data)
+        VALUES (#{userId}, #{key}, #{png,typeHandler=org.apache.ibatis.type.ByteArrayTypeHandler})
+    </insert>
+
+    <insert id="insertGuest">
+        INSERT INTO guest_avatars(comment_id, image_data)
+        VALUES (#{commentId}, #{png,typeHandler=org.apache.ibatis.type.ByteArrayTypeHandler})
+    </insert>
+
+    <!-- 一次查询同时检查回复链和读取图片，避免审核变更造成可见性不一致。 -->
+    <select id="findVisibleGuest" resultMap="image">
+        WITH RECURSIVE target(id) AS (SELECT comment_id FROM guest_avatars WHERE comment_id = #{commentId}),
+        <include refid="io.github.aaaasssddf.nightcord.mapper.CommentHierarchy.ancestors"/>
+        SELECT ga.image_data FROM guest_avatars ga JOIN ancestors a ON a.id = ga.comment_id
+        WHERE ga.comment_id = #{commentId}
+          AND <include refid="io.github.aaaasssddf.nightcord.mapper.CommentHierarchy.allApproved"/>
+    </select>
+
+    <select id="findGuestForModeration" resultMap="image">
+        SELECT image_data FROM guest_avatars WHERE comment_id = #{commentId}
+    </select>
+</mapper>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.aaaasssddf.nightcord.mapper.CommentHierarchy">
+    <!-- 调用方先定义 target(id)，从目标评论本身递归到根评论。 -->
+    <sql id="ancestors">
+        ancestors(id, parent_id, status) AS (
+            SELECT c.id, c.parent_id, c.status FROM comments c JOIN target t ON t.id = c.id
+            UNION ALL
+            SELECT c.id, c.parent_id, c.status FROM comments c JOIN ancestors a ON c.id = a.parent_id
+        )
+    </sql>
+
+    <sql id="allApproved">
+        NOT EXISTS (SELECT 1 FROM ancestors WHERE status != 'APPROVED')
+    </sql>
+</mapper>

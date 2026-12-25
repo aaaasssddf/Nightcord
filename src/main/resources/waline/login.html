@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>选择登录方式</title>
+  <style nonce="{{nonce}}">
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+      color: #20252b; background: #fff; font: 15px/1.5 system-ui, sans-serif }
+    main { width: min(280px, 86vw); padding: 24px 0; text-align: center }
+    h1 { margin: 0 0 22px; font-size: 20px; font-weight: 600 }
+    a { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px;
+      margin: 10px 0; padding: 0 14px; border: 1px solid #d9dfe3; border-radius: 9px;
+      color: inherit; font-weight: 550; text-decoration: none; overflow-wrap: anywhere }
+    img { width: 20px; height: 20px; flex: none; object-fit: contain }
+    img[src$=".png"] { width: 16px; height: 16px }
+    button { margin-top: 4px; padding: 9px 16px; font: inherit; font-size: 14px;
+      color: #626d76; background: none; border: 0; cursor: pointer }
+    a:hover { background: #f4faf7; border-color: #36956b }
+    button:hover { color: #15724c }
+    :focus-visible { outline: 2px solid #249566; outline-offset: 3px }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>选择登录方式</h1>
+    {{buttons}}
+    <button type="button" id="cancel">返回评论</button>
+  </main>
+  <script nonce="{{nonce}}">
+    document.getElementById('cancel').onclick = () => {
+      if (window.opener) window.close()
+      else history.back()
+    }
+    // 直接访问或缺少来源时，不在没有接收窗口的情况下开始授权。
+    for (const button of document.querySelectorAll('a')) {
+      if (!window.opener || button.getAttribute('href') === '#') {
+        button.onclick = event => {
+          event.preventDefault()
+          document.querySelector('h1').textContent = '请从评论区打开登录窗口'
+        }
+      }
+    }
+  </script>
+</body>
+</html>

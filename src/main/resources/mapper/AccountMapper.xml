@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.aaaasssddf.nightcord.mapper.AccountMapper">
+    <!-- 管理员也能查看尚未绑定外部身份的历史账户。 -->
+    <sql id="profile">
+        SELECT u.*, e.issuer, a.avatar_key FROM users u
+        LEFT JOIN external_identities e ON e.user_id = u.id
+        LEFT JOIN user_avatars a ON a.user_id = u.id
+    </sql>
+
+    <select id="findProfile" resultType="io.github.aaaasssddf.nightcord.entity.UserEntity">
+        <include refid="profile"/>
+        WHERE u.id = #{id}
+    </select>
+
+    <select id="listProfiles" resultType="io.github.aaaasssddf.nightcord.entity.UserEntity">
+        <include refid="profile"/>
+        ORDER BY u.id
+    </select>
+
+    <select id="findIdentity" resultType="io.github.aaaasssddf.nightcord.entity.UserEntity">
+        <include refid="profile"/>
+        WHERE e.identity_key = #{key} AND e.issuer = #{identity.issuer} AND e.subject = #{identity.subject}
+    </select>
+</mapper>

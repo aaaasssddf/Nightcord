@@ -1,0 +1,2514 @@
+@startuml nightcord
+left to right direction
+' Nightcord · io.github.aaaasssddf.nightcord · src/main/java
+' 此文件可直接编辑，也可用本机 PlantUML 以 UTF-8 编码输出 SVG。
+' 完整图较大，建议先将 view 改成某一层或包，再打开 members。
+' 层视图可选 layer:web、layer:service、layer:security、layer:data、layer:model、layer:support、layer:external。
+' 包视图用 pkg: 加包名，例如 pkg:repository.sql、pkg:filter，根包用 pkg:root。
+' view 仅显示选区内的类型和关系。跨层关系用 all 查看。其余开关为 1 开启、0 关闭。
+!$view = "all"
+!$members = 0
+' cross 控制跨层连线，uses 控制一般使用依赖，均不删除类型。
+!$cross = 1
+!$uses = 1
+
+!function $shown($layer, $pkg)
+  !return ($view == "all") || ($view == ("layer:" + $layer)) || ($view == ("pkg:" + $pkg))
+!endfunction
+
+title Nightcord · Java 类图  /  $view
+skinparam defaultFontName Microsoft YaHei
+skinparam defaultFontSize 13
+skinparam classFontStyle bold
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam packageBorderColor #8C9AB0
+skinparam packageFontColor #24385A
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #586780
+skinparam classFontColor #162941
+skinparam classAttributeIconSize 0
+skinparam legendBackgroundColor #FBFCFE
+skinparam legendBorderColor #CED8E3
+skinparam nodesep 16
+!if $view == "all"
+skinparam ranksep 230
+!else
+skinparam ranksep 90
+!endif
+skinparam linetype polyline
+hide empty members
+!if $members == 0
+  hide members
+!endif
+
+legend bottom
+  <color:#345D9B>同层</color>   /   <color:#B45626>跨层</color>    ·    实线空心三角为继承，虚线空心三角为实现
+  实线箭头为字段关联，虚线箭头为使用依赖，圈加号标记嵌套类型的宿主
+  C 类   ·   I 接口   ·   E 枚举   ·   <<record>> 记录
+!if $members
+  + 公开   ·   - 私有   ·   ~ 包内   ·   # 受保护   ·   下划线为静态成员
+!endif
+endlegend
+
+' 项目具名类型 157 个，外部父类型 6 个。不展开外部成员、匿名类及编译器生成的方法。
+' 类型名以包为单位显示，嵌套类型保留宿主名。每条连线旁的源码注释提供引用依据。
+
+' ─── 根包  /  启动与基础支持 ───
+!if $shown("support", "root")
+package "根包  /  启动与基础支持" as P_root #F3F5F8 {
+  ' NightcordApplication.java · 8  public
+  class "NightcordApplication" as NightcordApplication {
+    + {static} main(args : String[]) : void
+  }
+}
+!endif
+
+' ─── config  /  启动与基础支持 ───
+!if $shown("support", "config")
+package "config  /  启动与基础支持" as P_config #F3F5F8 {
+  ' CommentSchemaUpgrade.java · 17  public
+  class "CommentSchemaUpgrade" as config_CommentSchemaUpgrade {
+    - {static} OLD_COLUMNS : String
+    - {static} ADD_USER : String
+    - {static} ADD_FIELDS : String
+    - dataSource : DataSource
+    + CommentSchemaUpgrade(dataSource : DataSource)
+    + afterPropertiesSet() : void
+    - upgradeSqlite(connection : Connection, sql : Statement) : void
+  }
+  ' IdentitySchemaUpgrade.java · 19  public
+  class "IdentitySchemaUpgrade" as config_IdentitySchemaUpgrade {
+    - {static} COLUMNS : String
+    - dataSource : DataSource
+    + IdentitySchemaUpgrade(dataSource : DataSource)
+    + afterPropertiesSet() : void
+    - requireEmailIndex(connection : Connection, name : String) : void
+    - upgradeSqlite(connection : Connection, sql : Statement) : void
+    - unknownSchema() : SQLException
+  }
+  ' MybatisPlusConfig.java · 10  public
+  class "MybatisPlusConfig" as config_MybatisPlusConfig {
+    + databaseIdProvider() : DatabaseIdProvider
+    + mybatisPlusInterceptor() : MybatisPlusInterceptor
+  }
+  ' SecurityConfig.java · 33  public
+  class "SecurityConfig" as config_SecurityConfig {
+    - {static} READ : String[]
+    - {static} WRITE : String[]
+    + securityFilterChain(http : HttpSecurity, sessions : SessionService, authService : AuthService, providers : LoginProviders, json : ObjectMapper, perMinute : int, origins : List<String>) : SecurityFilterChain
+  }
+}
+!endif
+
+' ─── filter  /  认证与请求过滤 ───
+!if $shown("security", "filter")
+package "filter  /  认证与请求过滤" as P_filter #EEF9F8 {
+  ' AuthRateLimit.java · 10
+  class "AuthRateLimit" as filter_AuthRateLimit {
+    - attempts : Map<String, Integer>
+    - limit : int
+    - minute : long
+    ~ AuthRateLimit(limit : int)
+    ~ check(address : String) : void
+  }
+  ' BearerAuthenticationFilter.java · 18  public
+  class "BearerAuthenticationFilter" as filter_BearerAuthenticationFilter {
+    - {static} BEARER : Pattern
+    - sessions : SessionService
+    + BearerAuthenticationFilter(sessions : SessionService)
+    # shouldNotFilter(request : HttpServletRequest) : boolean
+    # doFilterInternal(request : HttpServletRequest, response : HttpServletResponse, chain : FilterChain) : void
+    + {static} unauthorized(response : HttpServletResponse) : void
+    - {static} unauthorized(response : HttpServletResponse, body : String) : void
+  }
+  ' ExternalLoginFlow.java · 31  public final
+  class "ExternalLoginFlow" as filter_ExternalLoginFlow {
+    - {static} ORIGIN : String
+    - {static} CLIENT : String
+    - {static} START : RequestMatcher
+    - pending : HttpSessionOAuth2AuthorizationRequestRepository
+    - auth : AuthService
+    - providers : LoginProviders
+    - limit : AuthRateLimit
+    - json : ObjectMapper
+    - {static} NATIVE_CALLBACK : String
+    - {static} ARTALK_CALLBACK : String
+    + ExternalLoginFlow(auth : AuthService, providers : LoginProviders, perMinute : int, json : ObjectMapper)
+    # doFilterInternal(request : HttpServletRequest, response : HttpServletResponse, chain : FilterChain) : void
+    + saveAuthorizationRequest(authorization : OAuth2AuthorizationRequest, request : HttpServletRequest, response : HttpServletResponse) : void
+    + loadAuthorizationRequest(request : HttpServletRequest) : OAuth2AuthorizationRequest
+    + removeAuthorizationRequest(request : HttpServletRequest, response : HttpServletResponse) : OAuth2AuthorizationRequest
+    + success(request : HttpServletRequest, response : HttpServletResponse, result : Authentication) : void
+    - walineCallback(login : SessionService.Login, origin : String) : String
+    - matchesProtocol(token : OAuth2AuthenticationToken) : boolean
+    + failure(request : HttpServletRequest, response : HttpServletResponse, failure : AuthenticationException) : void
+    - clearTemporarySession(request : HttpServletRequest) : void
+  }
+}
+!endif
+
+' ─── security  /  认证与请求过滤 ───
+!if $shown("security", "security")
+package "security  /  认证与请求过滤" as P_security #EEF9F8 {
+  ' AnonymousGuestProvider.java · 6  public
+  class "AnonymousGuestProvider" as security_AnonymousGuestProvider {
+    + authenticate(profile : GuestAccountProvider.Profile) : AuthIdentity.Guest
+    - {static} clean(value : String) : String
+  }
+  ' AuthProvider.java · 6  public abstract
+  interface "AuthProvider<C, I extends AuthIdentity>" as security_AuthProvider {
+    + authenticate(credentials : C) : I
+  }
+  ' CurrentAccount.java · 9  public
+  class "CurrentAccount" as security_CurrentAccount {
+    + current() : Optional<Account>
+  }
+  ' DefaultOAuthProvider.java · 8  public
+  class "DefaultOAuthProvider" as security_DefaultOAuthProvider {
+    + authenticate(token : OAuth2AuthenticationToken) : AuthIdentity.External
+  }
+  ' DefaultOidcProvider.java · 11  public
+  class "DefaultOidcProvider" as security_DefaultOidcProvider {
+    + authenticate(token : OAuth2AuthenticationToken) : AuthIdentity.External
+    - validIssuer(issuer : String) : boolean
+  }
+  ' GuestAccountProvider.java · 6  public abstract
+  interface "GuestAccountProvider" as security_GuestAccountProvider
+  ' GuestAccountProvider.java · 8  public static final
+  class "GuestAccountProvider.Profile" as security_GuestAccountProvider_Profile <<record>> {
+    - nickname : String
+    - email : String
+    - website : String
+  }
+  ' LoginProviders.java · 17  public
+  class "LoginProviders" as security_LoginProviders {
+    + {static} START : String
+    - clients : ClientRegistrationRepository
+    - options : List<LoginProviders.Option>
+    - origins : List<String>
+    ~ LoginProviders(registrations : ObjectProvider<ClientRegistrationRepository>, origins : List<String>)
+    + options() : List<LoginProviders.Option>
+    - {static} missing(value : String) : boolean
+    + allowsOrigin(origin : String) : boolean
+    + clients() : ClientRegistrationRepository
+  }
+  ' LoginProviders.java · 20  public static final
+  class "LoginProviders.Option" as security_LoginProviders_Option <<record>> {
+    - id : String
+    - name : String
+    - protocol : String
+    - loginUrl : String
+  }
+  ' OAuthProvider.java · 8  public abstract
+  interface "OAuthProvider" as security_OAuthProvider {
+    + supports(token : OAuth2AuthenticationToken) : boolean
+  }
+  ' OidcProvider.java · 8  public abstract
+  interface "OidcProvider" as security_OidcProvider {
+    + supports(token : OAuth2AuthenticationToken) : boolean
+  }
+  ' QqOAuthClient.java · 25  public final
+  class "QqOAuthClient" as security_QqOAuthClient {
+    + {static} REGISTRATION_ID : String
+    - {static} JSON : ObjectMapper
+    - {static} TIMEOUT : Duration
+    - http : HttpClient
+    + exchange(grant : OAuth2AuthorizationCodeGrantRequest) : OAuth2AccessTokenResponse
+    + loadUser(request : OAuth2UserRequest) : OAuth2User
+    - get(uri : URI) : JsonNode
+    - {static} requiredText(object : JsonNode, field : String) : String
+    - {static} invalidResponse() : OAuth2AuthenticationException
+  }
+}
+!endif
+
+' ─── controller  /  接口与协议适配 ───
+!if $shown("web", "controller")
+package "controller  /  接口与协议适配" as P_controller #F1F6FF {
+  ' AdminCommentController.java · 16  public
+  class "AdminCommentController" as controller_AdminCommentController {
+    - moderation : CommentModeration
+    - responses : CommentResponses
+    ~ AdminCommentController(moderation : CommentModeration, responses : CommentResponses)
+    + list(status : String, siteKey : String, articleId : String, page : int, limit : int) : List<CommentResponse>
+    + approve(id : String, expectedVersion : Long) : CommentResponse
+    + reject(id : String) : CommentResponse
+    + spam(id : String) : CommentResponse
+    + delete(id : String) : CommentResponse
+    + restore(id : String) : CommentResponse
+    + pin(id : String) : CommentResponse
+    + unpin(id : String) : CommentResponse
+  }
+  ' AdminUserController.java · 22  public
+  class "AdminUserController" as controller_AdminUserController {
+    - accounts : AccountService
+    - sessions : SessionService
+    ~ AdminUserController(accounts : AccountService, sessions : SessionService)
+    + list(page : int, limit : int) : List<Account>
+    + access(actor : Account, id : long, body : AdminUserController.Access) : Account
+    + revokeAll(id : long) : void
+  }
+  ' AdminUserController.java · 33  public static final
+  class "AdminUserController.Access" as controller_AdminUserController_Access <<record>> {
+    - role : String
+    - enabled : Boolean
+  }
+  ' ApiExceptionHandler.java · 15  public
+  class "ApiExceptionHandler" as controller_ApiExceptionHandler {
+    + accountNotFound(exception : AccountNotFoundException) : ResponseEntity<ErrorResponse>
+    + status(exception : ResponseStatusException) : ResponseEntity<ErrorResponse>
+    + fileTooLarge() : ResponseEntity<ErrorResponse>
+    + invalidComment() : ResponseEntity<ErrorResponse>
+    + handleCommentException(exception : CommentException) : ResponseEntity<ErrorResponse>
+    + handleBadRequest(exception : Exception) : ResponseEntity<ErrorResponse>
+  }
+  ' ArtalkAuthController.java · 32  public
+  class "ArtalkAuthController" as controller_ArtalkAuthController {
+    - {static} AUTH_PLUGIN : String
+    - {static} SESSION_PLUGIN : String
+    - providers : LoginProviders
+    - accounts : AccountService
+    - sessions : SessionService
+    - frontendSupport : FrontendSupport
+    ~ ArtalkAuthController(providers : LoginProviders, accounts : AccountService, sessions : SessionService, frontendSupport : FrontendSupport)
+    - loginOrigin(request : HttpServletRequest) : String
+    + config(request : HttpServletRequest) : Map<String, Object>
+    + methods(request : HttpServletRequest) : Map<String, Object>
+    + user(account : Account) : Map<String, ?>
+    + status(account : Account) : Map<String, Object>
+    - avatar(user : Account) : String
+    - profile(user : Account) : Map<String, Object>
+    + update(account : Account, body : ArtalkAuthController.Profile) : Map<String, ?>
+    + mergeCheck() : Map<String, ?>
+    + logout(authorization : String) : void
+  }
+  ' ArtalkAuthController.java · 73  public static final
+  class "ArtalkAuthController.Method" as controller_ArtalkAuthController_Method <<record>> {
+    - name : String
+    - label : String
+    - icon : String
+    - path : String
+  }
+  ' ArtalkAuthController.java · 127  public static final
+  class "ArtalkAuthController.Profile" as controller_ArtalkAuthController_Profile <<record>> {
+    - name : String
+    - link : String
+    - email : String
+  }
+  ' ArtalkController.java · 29  public
+  class "ArtalkController" as controller_ArtalkController {
+    - {static} DATE : DateTimeFormatter
+    - comments : CommentQueries
+    - publisher : CommentPublisher
+    - views : PageViewService
+    - frontend : FrontendSupport
+    + ArtalkController(comments : CommentQueries, publisher : CommentPublisher, views : PageViewService, frontend : FrontendSupport)
+    + notifications() : Map<String, ?>
+    + detail(id : long) : ResponseEntity<?>
+    + list(pageKey : String, name : String, offset : long, limit : int, flat : boolean, sort : String) : Map<String, Object>
+    + create(body : ArtalkController.Submission) : ArtalkController.Comment
+    + recordVisit(body : ArtalkController.Visit) : Map<String, Long>
+    + pageViews(name : String, keys : String) : Map<String, ?>
+    + counts(name : String, keys : String) : Map<String, ?>
+    - render(c : CommentView, media : FrontendSupport.Media) : ArtalkController.Comment
+  }
+  ' ArtalkController.java · 122  public static final
+  class "ArtalkController.Comment" as controller_ArtalkController_Comment <<record>> {
+    - id : long
+    - rid : long
+    - nick : String
+    - link : String
+    - content : String
+    - content_marked : String
+    - date : String
+    - site_name : String
+    - page_key : String
+    - is_pending : boolean
+    - visible : boolean
+    - is_allow_reply : boolean
+    - is_pinned : boolean
+    - user_id : long
+    - auth_provider : AuthBadge
+    - avatar_url : String
+    + defaults() : Map<String, ?>
+  }
+  ' ArtalkController.java · 118  public static final
+  class "ArtalkController.Submission" as controller_ArtalkController_Submission <<record>> {
+    - siteName : String
+    - pageKey : String
+    - name : String
+    - email : String
+    - link : String
+    - content : String
+    - rid : long
+    - guestAvatar : String
+  }
+  ' ArtalkController.java · 116  public static final
+  class "ArtalkController.Visit" as controller_ArtalkController_Visit <<record>> {
+    - siteName : String
+    - pageKey : String
+  }
+  ' AttachmentController.java · 26  public
+  class "AttachmentController" as controller_AttachmentController {
+    - attachments : AttachmentService
+    + AttachmentController(attachments : AttachmentService)
+    + upload(id : String, file : MultipartFile, token : String, request : HttpServletRequest) : ResponseEntity<AttachmentInfo>
+    + download(id : UUID, request : HttpServletRequest) : ResponseEntity<Resource>
+    + delete(id : UUID) : void
+  }
+  ' AuthController.java · 24  public
+  class "AuthController" as controller_AuthController {
+    - providers : LoginProviders
+    - sessions : SessionService
+    - accounts : AccountService
+    ~ AuthController(providers : LoginProviders, sessions : SessionService, accounts : AccountService)
+    + providers() : List<LoginProviders.Option>
+    + me(account : Account) : Account
+    + update(account : Account, body : AuthController.Profile) : Account
+    + logout(authorization : String) : void
+    + logoutAll(account : Account) : void
+  }
+  ' AuthController.java · 37  public static final
+  class "AuthController.Profile" as controller_AuthController_Profile <<record>> {
+    - nickname : String
+    - website : String
+  }
+  ' AvatarController.java · 15  public
+  class "AvatarController" as controller_AvatarController {
+    - avatars : AvatarQueries
+    ~ AvatarController(avatars : AvatarQueries)
+    + avatar(key : UUID) : ResponseEntity<byte[]>
+    + preview(id : UUID) : ResponseEntity<byte[]>
+    - guestAvatar(image : Optional<byte[]>) : ResponseEntity<byte[]>
+  }
+  ' CommentController.java · 19  public
+  class "CommentController" as controller_CommentController {
+    - comments : CommentQueries
+    - publisher : CommentPublisher
+    - responses : CommentResponses
+    ~ CommentController(comments : CommentQueries, publisher : CommentPublisher, responses : CommentResponses)
+    + listByKey(siteKey : String, articleId : String) : List<CommentResponse>
+    + createByKey(siteKey : String, articleId : String, request : CommentCreateRequest) : CommentResponse
+    + list(siteKey : String, articleId : String) : List<CommentResponse>
+    + create(siteKey : String, articleId : String, request : CommentCreateRequest) : CommentResponse
+  }
+  ' CommentImportController.java · 22  public
+  class "CommentImportController" as controller_CommentImportController {
+    - {static} MAX_BYTES : int
+    - reader : ObjectReader
+    - parser : CommentImportParser
+    - service : CommentImportService
+    + CommentImportController(json : ObjectMapper, parser : CommentImportParser, service : CommentImportService)
+    + importComments(request : HttpServletRequest) : ResponseEntity<?>
+    + conflict() : ResponseEntity<ErrorResponse>
+    + databaseFailure() : ResponseEntity<ErrorResponse>
+  }
+  ' CommentImportParser.java · 20
+  class "CommentImportParser" as controller_CommentImportParser {
+    - {static} MAX_COMMENTS : int
+    - {static} OPTIONS : Set<String>
+    - validator : Validator
+    ~ CommentImportParser(validator : Validator)
+    ~ parse(input : JsonNode) : CommentImportBatch
+    - collect(rows : JsonNode, format : CommentImportParser.Format, entries : Map<String, CommentImportBatch.Entry>, container : CommentImportBatch.Entry, depth : int) : void
+    - parseEntry(row : JsonNode, format : CommentImportParser.Format, container : CommentImportBatch.Entry) : CommentImportBatch.Entry
+    - {static} status(row : JsonNode, format : CommentImportParser.Format) : CommentStatus
+    - {static} flag(row : JsonNode, name : String) : Boolean
+    - {static} id(row : JsonNode, keys : String...) : String
+    - {static} text(row : JsonNode, keys : String...) : String
+    - {static} required(value : String, max : int, name : String) : String
+    - {static} limited(value : String, max : int, name : String) : String
+    - {static} timestamp(row : JsonNode, keys : String...) : Long
+  }
+  ' CommentImportParser.java · 22  static final
+  enum "CommentImportParser.Format" as controller_CommentImportParser_Format {
+    + NIGHTCORD
+    + ARTALK
+    + WALINE
+    + TWIKOO
+  }
+  ' CommentResponses.java · 11
+  class "CommentResponses" as controller_CommentResponses {
+    - attachments : AttachmentMetadata
+    ~ CommentResponses(attachments : AttachmentMetadata)
+    ~ one(item : CommentEntity) : CommentResponse
+    ~ list(items : List<CommentEntity>) : List<CommentResponse>
+  }
+  ' FrontendErrors.java · 16  public
+  class "FrontendErrors" as controller_FrontendErrors {
+    + invalidRequest(exception : Exception, request : HttpServletRequest) : ResponseEntity<?>
+  }
+  ' FrontendSupport.java · 20  public
+  class "FrontendSupport" as controller_FrontendSupport {
+    - defaultSite : String
+    - attachments : AttachmentMetadata
+    - publicUrl : String
+    + FrontendSupport(defaultSite : String, publicUrl : String, attachments : AttachmentMetadata)
+    + site(name : String) : String
+    + {static} link(comment : CommentView) : String
+    + {static} html(comment : CommentView) : String
+    + publicBase() : String
+    + avatar(key : String) : String
+    + media(items : List<CommentView>) : Map<String, FrontendSupport.Media>
+    - renderMedia(base : String, files : List<AttachmentInfo>) : FrontendSupport.Media
+    + {static} threads<T>(page : CommentPage, render : BiFunction<CommentView, List<T>, T>) : List<T>
+  }
+  ' FrontendSupport.java · 57  public static final
+  class "FrontendSupport.Media" as controller_FrontendSupport_Media <<record>> {
+    - html : String
+    - markdown : String
+    + {static} EMPTY : FrontendSupport.Media
+  }
+  ' PageViewController.java · 13  public
+  class "PageViewController" as controller_PageViewController {
+    - views : PageViewService
+    + PageViewController(views : PageViewService)
+    + read(siteKey : String, articleId : String) : Map<String, Long>
+    + recordVisit(siteKey : String, articleId : String) : Map<String, Long>
+  }
+  ' TwikooController.java · 20  public
+  class "TwikooController" as controller_TwikooController {
+    - comments : CommentQueries
+    - publisher : CommentPublisher
+    - views : PageViewService
+    - frontend : FrontendSupport
+    + TwikooController(comments : CommentQueries, publisher : CommentPublisher, views : PageViewService, frontend : FrontendSupport)
+    + handle(site : String, body : TwikooController.Event) : Map<String, ?>
+    - list(site : String, body : TwikooController.Event) : Map<String, ?>
+    - create(site : String, body : TwikooController.Event) : Map<String, ?>
+    - render(c : CommentView, replies : List<TwikooController.Comment>, media : FrontendSupport.Media) : TwikooController.Comment
+  }
+  ' TwikooController.java · 77  public static final
+  class "TwikooController.Comment" as controller_TwikooController_Comment <<record>> {
+    - id : String
+    - pid : String
+    - rid : String
+    - ruser : String
+    - nick : String
+    - link : String
+    - comment : String
+    - created : long
+    - os : String
+    - browser : String
+    - like : int
+    - liked : boolean
+    - isSpam : boolean
+    - top : boolean
+    - replies : List<TwikooController.Comment>
+    - avatar : String
+  }
+  ' TwikooController.java · 75  public static final
+  class "TwikooController.Event" as controller_TwikooController_Event <<record>> {
+    - event : String
+    - url : String
+    - urls : List<String>
+    - nick : String
+    - mail : String
+    - link : String
+    - comment : String
+    - pid : String
+    - rid : String
+    - before : Long
+    - limit : Integer
+  }
+  ' WalineAuthController.java · 22  public
+  class "WalineAuthController" as controller_WalineAuthController {
+    - providers : LoginProviders
+    - page : String
+    ~ WalineAuthController(providers : LoginProviders)
+    + login(referer : String, origin : String) : ResponseEntity<String>
+    - referrerOrigin(referrer : String) : String
+  }
+  ' WalineController.java · 21  public
+  class "WalineController" as controller_WalineController {
+    - comments : CommentQueries
+    - publisher : CommentPublisher
+    - views : PageViewService
+    - frontend : FrontendSupport
+    + WalineController(comments : CommentQueries, publisher : CommentPublisher, views : PageViewService, frontend : FrontendSupport)
+    + list(site : String, path : String, page : int, pageSize : int, sortBy : String) : WalineController.Response
+    + counts(site : String, url : String) : WalineController.Response
+    + create(site : String, body : WalineController.Submission) : WalineController.Response
+    + pageViews(site : String, path : String, type : String) : WalineController.Response
+    + recordVisit(site : String, body : WalineController.Article) : WalineController.Response
+    - render(c : CommentView, children : List<WalineController.Comment>, media : FrontendSupport.Media) : WalineController.Comment
+  }
+  ' WalineController.java · 92  public static final
+  class "WalineController.Article" as controller_WalineController_Article <<record>> {
+    - path : String
+    - type : String
+    - action : String
+  }
+  ' WalineController.java · 95  public static final
+  class "WalineController.Comment" as controller_WalineController_Comment <<record>> {
+    - objectId : String
+    - pid : String
+    - rid : String
+    - nick : String
+    - link : String
+    - comment : String
+    - orig : String
+    - url : String
+    - time : long
+    - status : String
+    - sticky : boolean
+    - reply_user : Map<String, String>
+    - children : List<WalineController.Comment>
+    - avatar : String
+  }
+  ' WalineController.java · 94  public static final
+  class "WalineController.Response" as controller_WalineController_Response <<record>> {
+    - errno : int
+    - errmsg : String
+    - data : Object
+  }
+  ' WalineController.java · 93  public static final
+  class "WalineController.Submission" as controller_WalineController_Submission <<record>> {
+    - url : String
+    - nick : String
+    - mail : String
+    - link : String
+    - comment : String
+    - pid : String
+    - rid : String
+  }
+}
+!endif
+
+' ─── service  /  业务服务 ───
+!if $shown("service", "service")
+package "service  /  业务服务" as P_service #F6F3FC {
+  ' AccountService.java · 14  public
+  class "AccountService" as service_AccountService {
+    - accounts : AccountProfileRepository
+    ~ AccountService(accounts : AccountProfileRepository)
+    + updateProfile(id : long, nickname : String, website : String) : Account
+    + list(page : int, limit : int) : List<Account>
+    + changeAccess(actor : Account, id : long, role : String, enabled : Boolean) : Account
+    ~ {static} normalizeWebsite(website : String) : String
+  }
+  ' ArticleCatalog.java · 4  abstract
+  interface "ArticleCatalog" as service_ArticleCatalog {
+    + ensureSiteId(siteKey : String) : String
+    + ensurePageId(siteId : String, articleId : String) : String
+  }
+  ' ArticleKeys.java · 11  final
+  class "ArticleKeys" as service_ArticleKeys {
+    - ArticleKeys()
+    ~ {static} site(value : String) : String
+    ~ {static} article(value : String) : String
+    - {static} required(value : String, maxLength : int, field : String) : String
+    ~ {static} counts(siteKey : String, articleIds : List<String>, query : BiFunction<String, List<String>, List<PageCount>>) : Map<String, Long>
+  }
+  ' ArticleLookup.java · 6  abstract
+  interface "ArticleLookup" as service_ArticleLookup {
+    + findSiteId(siteKey : String) : Optional<String>
+    + findPageId(siteKey : String, articleId : String) : Optional<String>
+  }
+  ' AttachmentMedia.java · 15  final
+  class "AttachmentMedia" as service_AttachmentMedia {
+    - {static} DETECTOR : Tika
+    - {static} MP4_BRANDS : Set<String>
+    - AttachmentMedia()
+    ~ {static} detect(prefix : byte[], size : long) : String
+    - {static} hasWebmVideoTrack(prefix : byte[]) : boolean
+    - {static} verifyRasterHeader(prefix : byte[]) : void
+    - {static} unsupported() : ResponseStatusException
+  }
+  ' AttachmentMetadata.java · 10  public abstract
+  interface "AttachmentMetadata" as service_AttachmentMetadata {
+    + metadata(commentIds : Collection<String>) : Map<String, List<AttachmentInfo>>
+  }
+  ' AttachmentService.java · 29  public
+  class "AttachmentService" as service_AttachmentService {
+    - {static} LOG : Logger
+    - {static} PROBE_SIZE : int
+    - repository : AttachmentRepository
+    - commentLock : CommentWriteLock
+    - storage : AttachmentStorage
+    - authorization : UploadTokenVerifier
+    - comments : CommentVisibility
+    - maxBytes : long
+    - maxPerComment : int
+    ~ AttachmentService(repository : AttachmentRepository, commentLock : CommentWriteLock, storage : AttachmentStorage, authorization : UploadTokenVerifier, comments : CommentVisibility, maxBytes : long, maxPerComment : int)
+    + metadata(commentIds : Collection<String>) : Map<String, List<AttachmentInfo>>
+    + upload(commentId : String, file : MultipartFile, token : String, admin : boolean) : AttachmentInfo
+    + download(id : UUID, admin : boolean) : AttachmentService.Download
+    + delete(id : UUID) : void
+    - deleteOnCompletion(id : UUID, outcome : int) : void
+    - {static} forbidden() : ResponseStatusException
+    - {static} notFound() : ResponseStatusException
+  }
+  ' AttachmentService.java · 143  public static final
+  class "AttachmentService.Download" as service_AttachmentService_Download <<record>> {
+    - info : AttachmentInfo
+    - content : Resource
+  }
+  ' AuthService.java · 22  public
+  class "AuthService" as service_AuthService {
+    - oauth : List<OAuthProvider>
+    - oidc : List<OidcProvider>
+    - profiles : IdentityRepository
+    - sessions : SessionService
+    - avatars : ProfileAvatarUpdater
+    - transactions : TransactionTemplate
+    - validator : Validator
+    ~ AuthService(oauth : List<OAuthProvider>, oidc : List<OidcProvider>, profiles : IdentityRepository, sessions : SessionService, transactions : TransactionTemplate, validator : Validator, avatars : ProfileAvatarUpdater)
+    + identifyExternal(token : OAuth2AuthenticationToken) : AuthIdentity.External
+    + login(token : OAuth2AuthenticationToken) : SessionService.Login
+    - signIn(identity : AuthIdentity.External, attributes : Map<String, Object>) : SessionService.Login
+    - issue(profile : AuthIdentity.Member) : SessionService.Login
+    - displayName(attributes : Map<String, Object>) : String
+    - contact(attributes : Map<String, Object>) : String
+  }
+  ' AuthService.java · 100  private static final
+  class "AuthService.Contact" as service_AuthService_Contact <<record>> {
+    - email : String
+  }
+  ' AvatarDownloader.java · 7  public abstract
+  interface "AvatarDownloader" as service_AvatarDownloader {
+    + download(source : URI) : byte[]
+  }
+  ' AvatarQueries.java · 7  public abstract
+  interface "AvatarQueries" as service_AvatarQueries {
+    + find(key : UUID) : Optional<byte[]>
+    + findVisibleGuest(commentId : UUID) : Optional<byte[]>
+    + findGuestForModeration(commentId : UUID) : Optional<byte[]>
+  }
+  ' AvatarService.java · 22
+  class "AvatarService" as service_AvatarService {
+    - {static} MAX_GUEST_BYTES : int
+    - {static} PNG : String
+    - {static} JPEG : String
+    - avatars : AvatarRepository
+    - downloader : AvatarDownloader
+    ~ AvatarService(avatars : AvatarRepository, downloader : AvatarDownloader)
+    + find(key : UUID) : Optional<byte[]>
+    + findVisibleGuest(id : UUID) : Optional<byte[]>
+    + findGuestForModeration(id : UUID) : Optional<byte[]>
+    + saveGuest(commentId : String, png : byte[]) : void
+    + prepareGuest(data : String) : byte[]
+    + refresh(user : Account, attributes : Map<String, Object>) : boolean
+    ~ {static} thumbnail(bytes : byte[]) : byte[]
+    - {static} thumbnail(bytes : byte[], expectedFormat : String, maxSize : int) : byte[]
+  }
+  ' CommentAuthorResolver.java · 6  abstract
+  interface "CommentAuthorResolver" as service_CommentAuthorResolver {
+    + resolve(input : CommentCreateRequest) : CommentAuthorResolver.Draft
+  }
+  ' CommentAuthorResolver.java · 8  public static final
+  class "CommentAuthorResolver.Draft" as service_CommentAuthorResolver_Draft <<record>> {
+    - userId : Long
+    - avatarKey : String
+    - request : CommentCreateRequest
+  }
+  ' CommentImportService.java · 19  public
+  class "CommentImportService" as service_CommentImportService {
+    - catalog : ArticleCatalog
+    - comments : CommentWriteRepository
+    - imports : ImportRepository
+    - json : ObjectMapper
+    ~ CommentImportService(catalog : ArticleCatalog, comments : CommentWriteRepository, imports : ImportRepository, json : ObjectMapper)
+    + execute(batch : CommentImportBatch) : CommentImportService.Result
+    - plan(batch : CommentImportBatch, existing : Map<String, ImportRepository.Existing>, ids : Map<String, String>) : List<CommentImportService.Planned>
+    - fingerprint(entry : CommentImportBatch.Entry) : String
+    - createComment(entry : CommentImportBatch.Entry, parent : CommentImportService.Reference) : CommentEntity
+  }
+  ' CommentImportService.java · 24  private static final
+  class "CommentImportService.Planned" as service_CommentImportService_Planned <<record>> {
+    - entry : CommentImportBatch.Entry
+    - comment : CommentEntity
+    - fingerprint : String
+  }
+  ' CommentImportService.java · 23  private static final
+  class "CommentImportService.Reference" as service_CommentImportService_Reference <<record>> {
+    - id : String
+    - article : String
+    - root : String
+    - rootExternalId : String
+    - depth : int
+  }
+  ' CommentImportService.java · 21  public static final
+  class "CommentImportService.Result" as service_CommentImportService_Result <<record>> {
+    - dryRun : boolean
+    - total : int
+    - imported : int
+    - wouldImport : int
+    - skipped : int
+    - ids : Map<String, String>
+  }
+  ' CommentModeration.java · 9  public abstract
+  interface "CommentModeration" as service_CommentModeration {
+    + listForModeration(status : String, siteKey : String, articleId : String, page : int, limit : int) : List<CommentEntity>
+    + approve(id : String, expectedVersion : Long) : CommentEntity
+    + moderate(id : String, target : CommentStatus) : CommentEntity
+    + setPinned(id : String, pinned : boolean) : CommentEntity
+  }
+  ' CommentModerationService.java · 13
+  class "CommentModerationService" as service_CommentModerationService {
+    - comments : ModerationRepository
+    - visibility : CommentVisibility
+    ~ CommentModerationService(comments : ModerationRepository, visibility : CommentVisibility)
+    + listForModeration(status : String, siteKey : String, articleId : String, page : int, limit : int) : List<CommentEntity>
+    + approve(id : String, expectedVersion : Long) : CommentEntity
+    + moderate(id : String, target : CommentStatus) : CommentEntity
+    - moderate(comment : CommentEntity, target : CommentStatus) : CommentEntity
+    + setPinned(id : String, pinned : boolean) : CommentEntity
+    - requireComment(id : String) : CommentEntity
+    - updateModeration(comment : CommentEntity) : CommentEntity
+  }
+  ' CommentPublisher.java · 8  public abstract
+  interface "CommentPublisher" as service_CommentPublisher {
+    + create(siteKey : String, articleId : String, request : CommentCreateRequest) : CommentResponse
+    + submit(siteKey : String, articleId : String, request : CommentCreateRequest, rootId : String) : CommentView
+  }
+  ' CommentPublishingService.java · 17
+  class "CommentPublishingService" as service_CommentPublishingService {
+    - catalog : ArticleCatalog
+    - comments : CommentWriteRepository
+    - authors : CommentAuthorResolver
+    - avatars : GuestAvatars
+    - uploads : UploadTokenIssuer
+    ~ CommentPublishingService(catalog : ArticleCatalog, comments : CommentWriteRepository, authors : CommentAuthorResolver, avatars : GuestAvatars, uploads : UploadTokenIssuer)
+    + create(siteKey : String, articleId : String, request : CommentCreateRequest) : CommentResponse
+    + submit(siteKey : String, articleId : String, request : CommentCreateRequest, rootId : String) : CommentView
+    - persist(siteKey : String, articleId : String, input : CommentCreateRequest, expectedRoot : String) : CommentEntity
+    - normalizeOptional(value : String) : String
+  }
+  ' CommentQueries.java · 13  public abstract
+  interface "CommentQueries" as service_CommentQueries {
+    + listApproved(siteKey : String, articleId : String) : List<CommentEntity>
+    + listApproved(siteKey : String, articleId : String, window : CommentWindow) : CommentPage
+    + counts(siteKey : String, articleIds : List<String>) : Map<String, Long>
+    + findApproved(number : long) : Optional<CommentView>
+    + resolveParent(number : long) : String
+  }
+  ' CommentQueryService.java · 16
+  class "CommentQueryService" as service_CommentQueryService {
+    - catalog : ArticleLookup
+    - comments : CommentReadRepository
+    ~ CommentQueryService(catalog : ArticleLookup, comments : CommentReadRepository)
+    + listApproved(siteKey : String, articleId : String) : List<CommentEntity>
+    + listApproved(siteKey : String, articleId : String, window : CommentWindow) : CommentPage
+    + counts(siteKey : String, articleIds : List<String>) : Map<String, Long>
+    + findApproved(number : long) : Optional<CommentView>
+    + resolveParent(number : long) : String
+    + isVisible(commentId : String) : boolean
+  }
+  ' CommentVisibility.java · 4  abstract
+  interface "CommentVisibility" as service_CommentVisibility {
+    + isVisible(commentId : String) : boolean
+  }
+  ' CurrentCommentAuthorResolver.java · 10
+  class "CurrentCommentAuthorResolver" as service_CurrentCommentAuthorResolver {
+    - currentAccount : CurrentAccount
+    - guests : GuestAccountProvider
+    - validator : Validator
+    ~ CurrentCommentAuthorResolver(currentAccount : CurrentAccount, guests : GuestAccountProvider, validator : Validator)
+    + resolve(input : CommentCreateRequest) : CommentAuthorResolver.Draft
+    - guestDraft(input : CommentCreateRequest) : CommentAuthorResolver.Draft
+  }
+  ' DatabaseSessionService.java · 16
+  class "DatabaseSessionService" as service_DatabaseSessionService {
+    - sessions : SessionRepository
+    - sessionMillis : long
+    ~ DatabaseSessionService(sessions : SessionRepository, sessionTtl : Duration)
+    + issue(member : AuthIdentity.Member) : SessionService.Login
+    + authenticate(token : String) : Optional<Account>
+    + logout(token : String) : void
+    + revokeAll(id : long) : void
+  }
+  ' GuestAvatars.java · 4  abstract
+  interface "GuestAvatars" as service_GuestAvatars {
+    + prepareGuest(data : String) : byte[]
+    + saveGuest(commentId : String, png : byte[]) : void
+  }
+  ' HttpAvatarDownloader.java · 10
+  class "HttpAvatarDownloader" as service_HttpAvatarDownloader {
+    - {static} MAX_BYTES : int
+    + download(source : URI) : byte[]
+  }
+  ' PageViewService.java · 10  public
+  class "PageViewService" as service_PageViewService {
+    - views : PageViewRepository
+    + PageViewService(views : PageViewRepository)
+    + increment(siteKey : String, articleId : String) : long
+    + count(siteKey : String, articleId : String) : long
+    + counts(siteKey : String, articleIds : List<String>) : Map<String, Long>
+    + siteTotal(siteKey : String) : long
+  }
+  ' ProfileAvatarUpdater.java · 8  abstract
+  interface "ProfileAvatarUpdater" as service_ProfileAvatarUpdater {
+    + refresh(user : Account, attributes : Map<String, Object>) : boolean
+  }
+  ' RepositoryArticleCatalog.java · 14
+  class "RepositoryArticleCatalog" as service_RepositoryArticleCatalog {
+    - sites : SiteRepository
+    - pages : PageRepository
+    ~ RepositoryArticleCatalog(sites : SiteRepository, pages : PageRepository)
+    + findSiteId(siteKey : String) : Optional<String>
+    + findPageId(siteKey : String, articleId : String) : Optional<String>
+    + ensureSiteId(siteKey : String) : String
+    + ensurePageId(siteId : String, articleId : String) : String
+  }
+  ' SessionService.java · 9  public abstract
+  interface "SessionService" as service_SessionService {
+    + issue(member : AuthIdentity.Member) : SessionService.Login
+    + authenticate(token : String) : Optional<Account>
+    + logout(token : String) : void
+    + revokeAll(id : long) : void
+  }
+  ' SessionService.java · 10  public static final
+  class "SessionService.Login" as service_SessionService_Login <<record>> {
+    - token : String
+    - expiresAt : long
+    - user : Account
+  }
+  ' UploadAuthorization.java · 9
+  class "UploadAuthorization" as service_UploadAuthorization {
+    - {static} VALID_FOR : long
+    - tokens : UploadTokenRepository
+    ~ UploadAuthorization(tokens : UploadTokenRepository)
+    + issue(commentId : String) : String
+    + matches(commentId : String, token : String) : boolean
+  }
+  ' UploadTokenIssuer.java · 4  abstract
+  interface "UploadTokenIssuer" as service_UploadTokenIssuer {
+    + issue(commentId : String) : String
+  }
+  ' UploadTokenVerifier.java · 4  abstract
+  interface "UploadTokenVerifier" as service_UploadTokenVerifier {
+    + matches(commentId : String, token : String) : boolean
+  }
+}
+!endif
+
+' ─── repository  /  持久化与存储 ───
+!if $shown("data", "repository")
+package "repository  /  持久化与存储" as P_repository #FFF6EF {
+  ' AccountProfileRepository.java · 8  public abstract
+  interface "AccountProfileRepository" as repository_AccountProfileRepository {
+    + get(id : long) : Account
+    + list(page : int, limit : int) : List<Account>
+    + updateProfile(id : long, nickname : String, website : String) : Account
+    + changeAccess(id : long, role : String, enabled : Boolean) : void
+  }
+  ' AccountRepository.java · 4  public abstract
+  interface "AccountRepository" as repository_AccountRepository
+  ' AttachmentRepository.java · 10  public abstract
+  interface "AttachmentRepository" as repository_AttachmentRepository {
+    + count(commentId : String) : long
+    + insert(info : AttachmentInfo) : void
+    + find(id : String) : Optional<AttachmentInfo>
+    + forComments(ids : Collection<String>) : List<AttachmentInfo>
+    + delete(id : String) : boolean
+  }
+  ' AvatarRepository.java · 5  public abstract
+  interface "AvatarRepository" as repository_AvatarRepository {
+    + find(key : String) : Optional<byte[]>
+    + save(userId : long, key : String, png : byte[]) : void
+    + saveGuest(commentId : String, png : byte[]) : void
+    + findVisibleGuest(commentId : String) : Optional<byte[]>
+    + findGuestForModeration(commentId : String) : Optional<byte[]>
+  }
+  ' CommentReadRepository.java · 13  public abstract
+  interface "CommentReadRepository" as repository_CommentReadRepository {
+    + findApprovedByPageId(pageId : String) : List<CommentEntity>
+    + findApproved(pageId : String, window : CommentWindow) : CommentPage
+    + countByArticle(siteKey : String, keys : List<String>) : List<PageCount>
+    + resolveNumber(number : long) : Optional<String>
+    + findApprovedByNumber(number : long) : Optional<CommentView>
+    + isVisible(id : String) : boolean
+  }
+  ' CommentRepository.java · 4  public abstract
+  interface "CommentRepository" as repository_CommentRepository {
+    + isVisible(id : String) : boolean
+  }
+  ' CommentWriteLock.java · 4  public abstract
+  interface "CommentWriteLock" as repository_CommentWriteLock {
+    + lockComment(commentId : String) : boolean
+  }
+  ' CommentWriteRepository.java · 10  public abstract
+  interface "CommentWriteRepository" as repository_CommentWriteRepository {
+    + lineage(id : String) : CommentLineage
+    + findByIdAndPageId(id : String, pageId : String) : Optional<CommentEntity>
+    + save(comment : CommentEntity) : CommentEntity
+    + findView(id : String) : CommentView
+  }
+  ' IdentityRepository.java · 9  public abstract
+  interface "IdentityRepository" as repository_IdentityRepository {
+    + findIdentity(identity : AuthIdentity.External) : Optional<AuthIdentity.Member>
+    + createIdentity(identity : AuthIdentity.External, nickname : String, email : String, website : String) : AuthIdentity.Member
+    + get(id : long) : Account
+  }
+  ' ImportRepository.java · 6  public abstract
+  interface "ImportRepository" as repository_ImportRepository {
+    + lookup(site : String, source : String, keys : List<String>) : Map<String, ImportRepository.Existing>
+    + save(site : String, source : String, key : String, id : String, fingerprint : String) : void
+  }
+  ' ImportRepository.java · 7  public static final
+  class "ImportRepository.Existing" as repository_ImportRepository_Existing <<record>> {
+    - id : String
+    - article : String
+    - root : String
+    - rootExternalId : String
+    - fingerprint : String
+  }
+  ' ModerationRepository.java · 9  public abstract
+  interface "ModerationRepository" as repository_ModerationRepository {
+    + findForModeration(status : String, siteKey : String, articleId : String, offset : long, limit : int) : List<CommentEntity>
+    + findById(id : String) : Optional<CommentEntity>
+    + updateModeration(comment : CommentEntity) : boolean
+  }
+  ' PageRepository.java · 7  public abstract
+  interface "PageRepository" as repository_PageRepository {
+    + findBySiteIdAndExternalId(siteId : String, externalId : String) : Optional<PageEntity>
+    + save(page : PageEntity) : PageEntity
+  }
+  ' PageViewRepository.java · 7  public abstract
+  interface "PageViewRepository" as repository_PageViewRepository {
+    + increment(siteKey : String, articleId : String) : void
+    + countByArticle(siteKey : String, articleIds : List<String>) : List<PageCount>
+    + siteTotal(siteKey : String) : long
+  }
+  ' SessionRepository.java · 8  public abstract
+  interface "SessionRepository" as repository_SessionRepository {
+    + startSession(id : long, version : long, tokenHash : String, now : long, expiresAt : long) : boolean
+    + authenticated(tokenHash : String) : Optional<Account>
+    + endSession(tokenHash : String) : void
+    + revokeAll(id : long) : void
+  }
+  ' SiteRepository.java · 7  public abstract
+  interface "SiteRepository" as repository_SiteRepository {
+    + findBySiteKey(siteKey : String) : Optional<SiteEntity>
+    + save(site : SiteEntity) : SiteEntity
+  }
+  ' UploadTokenRepository.java · 6  public abstract
+  interface "UploadTokenRepository" as repository_UploadTokenRepository {
+    + storeUploadHashIfPending(commentId : String, tokenHash : String) : boolean
+    + findPendingUploadHash(commentId : String, earliestCreation : long) : Optional<String>
+  }
+}
+!endif
+
+' ─── repository.sql  /  持久化与存储 ───
+!if $shown("data", "repository.sql")
+package "repository.sql  /  持久化与存储" as P_repository_sql #FFF6EF {
+  ' SqlAccountRepository.java · 19
+  class "SqlAccountRepository" as repository_sql_SqlAccountRepository {
+    - accounts : AccountMapper
+    - sessions : SessionMapper
+    ~ SqlAccountRepository(accounts : AccountMapper, sessions : SessionMapper)
+    - {static} identityKey(identity : AuthIdentity.External) : String
+    + findIdentity(identity : AuthIdentity.External) : Optional<AuthIdentity.Member>
+    + createIdentity(identity : AuthIdentity.External, nickname : String, email : String, website : String) : AuthIdentity.Member
+    - requireProfile(id : long) : UserEntity
+    + get(id : long) : Account
+    + list(page : int, limit : int) : List<Account>
+    + updateProfile(id : long, nickname : String, website : String) : Account
+    + startSession(id : long, version : long, tokenHash : String, now : long, expiresAt : long) : boolean
+    + authenticated(tokenHash : String) : Optional<Account>
+    + endSession(tokenHash : String) : void
+    + revokeAll(id : long) : void
+    + changeAccess(id : long, role : String, enabled : Boolean) : void
+  }
+  ' SqlAttachmentRepository.java · 14
+  class "SqlAttachmentRepository" as repository_sql_SqlAttachmentRepository {
+    - mapper : AttachmentMapper
+    ~ SqlAttachmentRepository(mapper : AttachmentMapper)
+    + count(commentId : String) : long
+    + insert(info : AttachmentInfo) : void
+    + find(id : String) : Optional<AttachmentInfo>
+    + forComments(ids : Collection<String>) : List<AttachmentInfo>
+    + delete(id : String) : boolean
+    - {static} toInfo(row : AttachmentEntity) : AttachmentInfo
+  }
+  ' SqlAvatarRepository.java · 10
+  class "SqlAvatarRepository" as repository_sql_SqlAvatarRepository {
+    - mapper : AvatarMapper
+    ~ SqlAvatarRepository(mapper : AvatarMapper)
+    + find(key : String) : Optional<byte[]>
+    + save(userId : long, key : String, png : byte[]) : void
+    + saveGuest(commentId : String, png : byte[]) : void
+    + findVisibleGuest(commentId : String) : Optional<byte[]>
+    + findGuestForModeration(commentId : String) : Optional<byte[]>
+    - {static} bytes(image : AvatarMapper.Image) : Optional<byte[]>
+  }
+  ' SqlCommentRepository.java · 18  public
+  class "SqlCommentRepository" as repository_sql_SqlCommentRepository {
+    - mapper : CommentMapper
+    + SqlCommentRepository(mapper : CommentMapper)
+    + findApprovedByPageId(pageId : String) : List<CommentEntity>
+    + findForModeration(status : String, siteKey : String, articleId : String, offset : long, limit : int) : List<CommentEntity>
+    + lineage(id : String) : CommentLineage
+    + findApproved(pageId : String, window : CommentWindow) : CommentPage
+    + countByArticle(siteKey : String, keys : List<String>) : List<PageCount>
+    + resolveNumber(number : long) : Optional<String>
+    + findView(id : String) : CommentView
+    + findApprovedByNumber(number : long) : Optional<CommentView>
+    + findByIdAndPageId(id : String, pageId : String) : Optional<CommentEntity>
+    + findById(id : String) : Optional<CommentEntity>
+    + save(comment : CommentEntity) : CommentEntity
+    + updateModeration(comment : CommentEntity) : boolean
+  }
+  ' SqlImportRepository.java · 11
+  class "SqlImportRepository" as repository_sql_SqlImportRepository {
+    - {static} BATCH_SIZE : int
+    - mapper : ImportMapper
+    ~ SqlImportRepository(mapper : ImportMapper)
+    + lookup(site : String, source : String, keys : List<String>) : Map<String, ImportRepository.Existing>
+    + save(site : String, source : String, key : String, id : String, fingerprint : String) : void
+  }
+  ' SqlPageRepository.java · 11  public
+  class "SqlPageRepository" as repository_sql_SqlPageRepository {
+    - mapper : PageMapper
+    + SqlPageRepository(mapper : PageMapper)
+    + findBySiteIdAndExternalId(siteId : String, externalId : String) : Optional<PageEntity>
+    + save(page : PageEntity) : PageEntity
+  }
+  ' SqlSiteRepository.java · 11  public
+  class "SqlSiteRepository" as repository_sql_SqlSiteRepository {
+    - mapper : SiteMapper
+    + SqlSiteRepository(mapper : SiteMapper)
+    + findBySiteKey(siteKey : String) : Optional<SiteEntity>
+    + save(site : SiteEntity) : SiteEntity
+  }
+}
+!endif
+
+' ─── mapper  /  持久化与存储 ───
+!if $shown("data", "mapper")
+package "mapper  /  持久化与存储" as P_mapper #FFF6EF {
+  ' AccountMapper.java · 14  public abstract
+  interface "AccountMapper" as mapper_AccountMapper {
+    + findProfile(id : long) : Optional<UserEntity>
+    + listProfiles(page : Page<UserEntity>) : List<UserEntity>
+    + findIdentity(key : String, identity : AuthIdentity.External) : Optional<UserEntity>
+    + bindIdentity(key : String, identity : AuthIdentity.External, userId : long) : void
+  }
+  ' AttachmentMapper.java · 7  public abstract
+  interface "AttachmentMapper" as mapper_AttachmentMapper
+  ' AvatarMapper.java · 6  public abstract
+  interface "AvatarMapper" as mapper_AvatarMapper {
+    + findByKey(key : String) : AvatarMapper.Image
+    + deleteByUserId(userId : long) : void
+    + insertUser(userId : long, key : String, png : byte[]) : void
+    + insertGuest(commentId : String, png : byte[]) : void
+    + findVisibleGuest(commentId : String) : AvatarMapper.Image
+    + findGuestForModeration(commentId : String) : AvatarMapper.Image
+  }
+  ' AvatarMapper.java · 9  public static final
+  class "AvatarMapper.Image" as mapper_AvatarMapper_Image <<record>> {
+    - data : byte[]
+  }
+  ' CommentMapper.java · 17  public abstract
+  interface "CommentMapper" as mapper_CommentMapper {
+    + allocateNumber(id : String) : void
+    + resolveNumber(number : long) : String
+    + updateModeration(comment : CommentEntity) : int
+    + findForModeration(status : String, siteKey : String, articleId : String, offset : long, limit : int) : List<CommentEntity>
+    + findVisible(pageId : String) : List<CommentEntity>
+    + lineage(id : String) : CommentLineage
+    + findWithAvatar(id : String) : CommentEntity
+    + countVisible(pageId : String) : CommentTotals
+    + findView(id : String) : CommentView
+    + findApprovedByNumber(number : long) : CommentView
+    + findWindow(pageId : String, window : CommentWindow, take : int) : List<CommentView>
+    + findCursorWindow(pageId : String, window : CommentWindow, take : int) : List<CommentView>
+    + findReplies(pageId : String, roots : List<String>) : List<CommentView>
+    + countByArticle(siteKey : String, keys : List<String>) : List<PageCount>
+  }
+  ' CommentUploadMapper.java · 13  public abstract
+  interface "CommentUploadMapper" as mapper_CommentUploadMapper {
+    + storeUploadHashIfPending(commentId : String, tokenHash : String) : boolean
+    + findPendingUploadHash(commentId : String, earliestCreation : long) : Optional<String>
+    + lockComment(commentId : String) : boolean
+  }
+  ' ImportMapper.java · 11  public abstract
+  interface "ImportMapper" as mapper_ImportMapper {
+    + lookup(site : String, source : String, keys : List<String>) : List<ImportMapper.ImportedComment>
+    + insert(site : String, source : String, key : String, id : String, fingerprint : String) : void
+  }
+  ' ImportMapper.java · 13  public static final
+  class "ImportMapper.ImportedComment" as mapper_ImportMapper_ImportedComment <<record>> {
+    - externalId : String
+    - commentId : String
+    - article : String
+    - rootId : String
+    - rootExternalId : String
+    - fingerprint : String
+  }
+  ' PageMapper.java · 7  public abstract
+  interface "PageMapper" as mapper_PageMapper
+  ' PageViewMapper.java · 13  public abstract
+  interface "PageViewMapper" as mapper_PageViewMapper {
+    + {static} INSERT_VIEW : String
+    + {static} ON_CONFLICT : String
+    + increment(siteKey : String, articleId : String) : void
+    + countByArticle(siteKey : String, articleIds : List<String>) : List<PageCount>
+    + siteTotal(siteKey : String) : long
+  }
+  ' SessionMapper.java · 12  public abstract
+  interface "SessionMapper" as mapper_SessionMapper {
+    + deleteExpired(now : long) : void
+    + start(userId : long, version : long, tokenHash : String, now : long, expiresAt : long) : boolean
+    + authenticated(tokenHash : String, now : long) : Optional<UserEntity>
+    + deleteToken(tokenHash : String) : void
+    + deleteForUser(userId : long) : void
+  }
+  ' SiteMapper.java · 7  public abstract
+  interface "SiteMapper" as mapper_SiteMapper
+}
+!endif
+
+' ─── storage  /  持久化与存储 ───
+!if $shown("data", "storage")
+package "storage  /  持久化与存储" as P_storage #FFF6EF {
+  ' AttachmentStorage.java · 9  public abstract
+  interface "AttachmentStorage" as storage_AttachmentStorage {
+    + save(id : UUID, data : InputStream, size : long) : void
+    + open(id : UUID) : Resource
+    + delete(id : UUID) : void
+  }
+  ' LocalAttachmentStorage.java · 21  public
+  class "LocalAttachmentStorage" as storage_LocalAttachmentStorage {
+    - root : Path
+    + LocalAttachmentStorage(root : String)
+    - path(id : UUID) : Path
+    + save(id : UUID, data : InputStream, size : long) : void
+    + open(id : UUID) : Resource
+    + delete(id : UUID) : void
+  }
+}
+!endif
+
+' ─── entity  /  实体与数据传输 ───
+!if $shown("model", "entity")
+package "entity  /  实体与数据传输" as P_entity #EFF9F5 {
+  ' Account.java · 10  public final
+  class "Account" as entity_Account <<record>> {
+    - id : long
+    - email : String
+    - nickname : String
+    - website : String
+    - role : String
+    - enabled : boolean
+    - createdAt : long
+    - authProvider : AuthBadge
+    - avatarKey : String
+    + avatarUrl() : String
+    + getName() : String
+  }
+  ' AttachmentEntity.java · 8  public
+  class "AttachmentEntity" as entity_AttachmentEntity {
+    - id : String
+    - commentId : String
+    - originalName : String
+    - mediaType : String
+    - byteSize : long
+    - createdAt : long
+    + AttachmentEntity(id : String, commentId : String, originalName : String, mediaType : String, byteSize : long, createdAt : long)
+    + getId() : String
+    + getCommentId() : String
+    + getOriginalName() : String
+    + getMediaType() : String
+    + getByteSize() : long
+    + getCreatedAt() : long
+  }
+  ' AuthBadge.java · 8  public final
+  enum "AuthBadge" as entity_AuthBadge {
+    + GITHUB
+    + GOOGLE
+    + QQ
+    + OAUTH2
+    + OIDC
+    + GUEST
+    + UNKNOWN
+    + code() : String
+    + {static} fromIssuer(issuer : String) : AuthBadge
+  }
+  ' AuthIdentity.java · 7  public abstract sealed
+  interface "AuthIdentity" as entity_AuthIdentity <<sealed>> {
+    + {static} invalidExternal() : ResponseStatusException
+  }
+  ' AuthIdentity.java · 13  public static final
+  class "AuthIdentity.External" as entity_AuthIdentity_External <<record>> {
+    - issuer : String
+    - subject : String
+    + External(issuer : String, subject : String)
+  }
+  ' AuthIdentity.java · 8  public static final
+  class "AuthIdentity.Guest" as entity_AuthIdentity_Guest <<record>> {
+    - nickname : String
+    - email : String
+    - website : String
+  }
+  ' AuthIdentity.java · 10  public static final
+  class "AuthIdentity.Member" as entity_AuthIdentity_Member <<record>> {
+    - account : Account
+    - version : long
+  }
+  ' CommentEntity.java · 11  public
+  class "CommentEntity" as entity_CommentEntity {
+    - id : String
+    - pageId : String
+    - userId : Long
+    - parentId : String
+    - rootId : String
+    - nickname : String
+    - email : String
+    - website : String
+    - content : String
+    - status : String
+    - pinned : boolean
+    - createdAt : long
+    - updatedAt : long
+    - version : long
+    - siteKey : String
+    - articleId : String
+    - avatarKey : String
+    + getAvatarKey() : String
+    + setAvatarKey(avatarKey : String) : void
+    + getSiteKey() : String
+    + setSiteKey(siteKey : String) : void
+    + getArticleId() : String
+    + setArticleId(articleId : String) : void
+    + getId() : String
+    + setId(id : String) : void
+    + getPageId() : String
+    + setPageId(pageId : String) : void
+    + getUserId() : Long
+    + setUserId(userId : Long) : void
+    + getParentId() : String
+    + setParentId(parentId : String) : void
+    + getRootId() : String
+    + setRootId(rootId : String) : void
+    + getNickname() : String
+    + setNickname(nickname : String) : void
+    + getEmail() : String
+    + setEmail(email : String) : void
+    + getWebsite() : String
+    + setWebsite(website : String) : void
+    + getContent() : String
+    + setContent(content : String) : void
+    + getStatus() : String
+    + {static} imported(sourceStatus : CommentStatus) : CommentEntity
+    + changeStatus(target : CommentStatus, isVisible : Predicate<String>) : boolean
+    + isPinned() : boolean
+    + changePinned(value : boolean) : boolean
+    + getCreatedAt() : long
+    + setCreatedAt(createdAt : long) : void
+    + getUpdatedAt() : long
+    + setUpdatedAt(updatedAt : long) : void
+    + getVersion() : long
+    + setVersion(version : long) : void
+  }
+  ' CommentStatus.java · 3  public final
+  enum "CommentStatus" as entity_CommentStatus {
+    + PENDING
+    + APPROVED
+    + REJECTED
+    + SPAM
+    + DELETED
+  }
+  ' PageEntity.java · 7  public
+  class "PageEntity" as entity_PageEntity {
+    - id : String
+    - siteId : String
+    - externalId : String
+    - title : String
+    - canonicalUrl : String
+    - createdAt : long
+    - updatedAt : long
+    + getId() : String
+    + setId(id : String) : void
+    + getSiteId() : String
+    + setSiteId(siteId : String) : void
+    + getExternalId() : String
+    + setExternalId(externalId : String) : void
+    + getTitle() : String
+    + setTitle(title : String) : void
+    + getCanonicalUrl() : String
+    + setCanonicalUrl(canonicalUrl : String) : void
+    + getCreatedAt() : long
+    + setCreatedAt(createdAt : long) : void
+    + getUpdatedAt() : long
+    + setUpdatedAt(updatedAt : long) : void
+  }
+  ' SiteEntity.java · 7  public
+  class "SiteEntity" as entity_SiteEntity {
+    - id : String
+    - siteKey : String
+    - name : String
+    - createdAt : long
+    + getId() : String
+    + setId(id : String) : void
+    + getSiteKey() : String
+    + setSiteKey(siteKey : String) : void
+    + getName() : String
+    + setName(name : String) : void
+    + getCreatedAt() : long
+    + setCreatedAt(createdAt : long) : void
+  }
+  ' UserEntity.java · 9  public
+  class "UserEntity" as entity_UserEntity {
+    - id : Long
+    - email : String
+    - nickname : String
+    - website : String
+    - userRole : String
+    - enabled : Boolean
+    - authVersion : Long
+    - createdAt : long
+    - updatedAt : long
+    - issuer : String
+    - avatarKey : String
+    + {static} create(nickname : String, email : String, website : String, now : long) : UserEntity
+    + toAccount() : Account
+    + toMember() : AuthIdentity.Member
+    + getId() : Long
+    + getNickname() : String
+    + getWebsite() : String
+    + getUserRole() : String
+    + getEnabled() : Boolean
+    + getAuthVersion() : Long
+    + getUpdatedAt() : long
+  }
+}
+!endif
+
+' ─── dto  /  实体与数据传输 ───
+!if $shown("model", "dto")
+package "dto  /  实体与数据传输" as P_dto #EFF9F5 {
+  ' AttachmentInfo.java · 5  public final
+  class "AttachmentInfo" as dto_AttachmentInfo <<record>> {
+    - id : String
+    - commentId : String
+    - originalName : String
+    - mediaType : String
+    - byteSize : long
+    - createdAt : long
+    + url() : String
+  }
+  ' CommentCreateRequest.java · 7  public final
+  class "CommentCreateRequest" as dto_CommentCreateRequest <<record>> {
+    - nickname : String
+    - email : String
+    - website : String
+    - content : String
+    - parentId : String
+    - guestAvatar : String
+    + CommentCreateRequest(nickname : String, email : String, website : String, content : String, parentId : String)
+  }
+  ' CommentImportBatch.java · 9  public final
+  class "CommentImportBatch" as dto_CommentImportBatch <<record>> {
+    - siteKey : String
+    - source : String
+    - dryRun : boolean
+    - entries : Map<String, CommentImportBatch.Entry>
+  }
+  ' CommentImportBatch.java · 10  public static final
+  class "CommentImportBatch.Entry" as dto_CommentImportBatch_Entry <<record>> {
+    - externalId : String
+    - articleId : String
+    - parentId : String
+    - rootId : String
+    - nickname : String
+    - email : String
+    - website : String
+    - content : String
+    - status : CommentStatus
+    - createdAt : Long
+    - updatedAt : Long
+  }
+  ' CommentLineage.java · 3  public final
+  class "CommentLineage" as dto_CommentLineage <<record>> {
+    - depth : int
+    - hidden : int
+    + {static} MAX_DEPTH : int
+    + visible() : boolean
+  }
+  ' CommentPage.java · 5  public final
+  class "CommentPage" as dto_CommentPage <<record>> {
+    - comments : List<CommentView>
+    - count : long
+    - rootsCount : long
+    - more : boolean
+    + {static} EMPTY : CommentPage
+  }
+  ' CommentResponse.java · 8  public final
+  class "CommentResponse" as dto_CommentResponse <<record>> {
+    - id : String
+    - userId : Long
+    - parentId : String
+    - rootId : String
+    - nickname : String
+    - avatarUrl : String
+    - content : String
+    - status : String
+    - createdAt : long
+    - updatedAt : long
+    - pinned : boolean
+    - version : long
+    - siteKey : String
+    - articleId : String
+    - attachments : List<AttachmentInfo>
+    - uploadToken : String
+    + {static} from(comment : CommentEntity) : CommentResponse
+    + {static} from(comment : CommentEntity, files : List<AttachmentInfo>, token : String) : CommentResponse
+  }
+  ' CommentTotals.java · 3  public final
+  class "CommentTotals" as dto_CommentTotals <<record>> {
+    - count : long
+    - roots : long
+  }
+  ' CommentView.java · 6  public final
+  class "CommentView" as dto_CommentView <<record>> {
+    - id : String
+    - parentId : String
+    - rootId : String
+    - nickname : String
+    - website : String
+    - content : String
+    - createdAt : long
+    - status : String
+    - publicId : long
+    - parentNumber : Long
+    - parentName : String
+    - siteKey : String
+    - articleId : String
+    - pinned : boolean
+    - userId : Long
+    - issuer : String
+    - imported : boolean
+    - avatarKey : String
+    + authProvider() : AuthBadge
+    + pending() : boolean
+  }
+  ' CommentWindow.java · 3  public final
+  class "CommentWindow" as dto_CommentWindow <<record>> {
+    - offset : long
+    - limit : int
+    - flat : boolean
+    - ascending : boolean
+    - before : Long
+    - cursor : boolean
+    + CommentWindow(offset : long, limit : int, flat : boolean, ascending : boolean, before : Long)
+    + {static} cursor(limit : int, before : Long) : CommentWindow
+    + CommentWindow(offset : long, limit : int, flat : boolean, ascending : boolean, before : Long, cursor : boolean)
+  }
+  ' ErrorResponse.java · 3  public final
+  class "ErrorResponse" as dto_ErrorResponse <<record>> {
+    - message : String
+  }
+  ' PageCount.java · 3  public final
+  class "PageCount" as dto_PageCount <<record>> {
+    - articleId : String
+    - total : long
+  }
+}
+!endif
+
+' ─── exception  /  启动与基础支持 ───
+!if $shown("support", "exception")
+package "exception  /  启动与基础支持" as P_exception #F3F5F8 {
+  ' AccountNotFoundException.java · 3  public
+  class "AccountNotFoundException" as exception_AccountNotFoundException {
+    + AccountNotFoundException()
+  }
+  ' CommentException.java · 3  public
+  class "CommentException" as exception_CommentException {
+    + CommentException(message : String)
+  }
+}
+!endif
+
+' ─── util  /  启动与基础支持 ───
+!if $shown("support", "util")
+package "util  /  启动与基础支持" as P_util #F3F5F8 {
+  ' AvatarUrls.java · 12  public final
+  class "AvatarUrls" as util_AvatarUrls {
+    - {static} QQ_HOSTS : Set<String>
+    - AvatarUrls()
+    + {static} path(key : String) : String
+    + {static} sources(provider : AuthBadge, attributes : Map<String, Object>) : List<URI>
+    - {static} trusted(provider : AuthBadge, value : Object) : URI
+  }
+  ' OpaqueTokens.java · 11  public final
+  class "OpaqueTokens" as util_OpaqueTokens {
+    - {static} RANDOM : SecureRandom
+    - OpaqueTokens()
+    + {static} generate() : String
+    + {static} hash(token : String) : String
+    + {static} matches(hash : String, token : String) : boolean
+    - {static} digest(token : String) : byte[]
+  }
+}
+!endif
+
+' ─── JDK · Spring · MyBatis-Plus  /  外部父类型 ───
+!if $shown("external", "external")
+package "JDK · Spring · MyBatis-Plus  /  外部父类型" as P_external #F7F7F7 {
+  ' org.springframework.beans.factory.InitializingBean
+  interface "InitializingBean" as org_springframework_beans_factory_InitializingBean
+  ' java.security.Principal
+  interface "Principal" as java_security_Principal
+  ' java.lang.RuntimeException
+  class "RuntimeException" as java_lang_RuntimeException
+  ' org.springframework.web.filter.OncePerRequestFilter
+  class "OncePerRequestFilter" as org_springframework_web_filter_OncePerRequestFilter
+  ' org.springframework.security.oauth2.client.web.AuthorizationRequestRepository
+  interface "AuthorizationRequestRepository" as org_springframework_security_oauth2_client_web_AuthorizationRequestRepository
+  ' com.baomidou.mybatisplus.core.mapper.BaseMapper
+  interface "BaseMapper" as com_baomidou_mybatisplus_core_mapper_BaseMapper
+}
+!endif
+
+' ─── 继承 · 22 ───
+!if $shown("security", "filter") && $shown("external", "external") && $cross
+  ' extends:OncePerRequestFilter
+  filter_BearerAuthenticationFilter -[#B45626]-|> org_springframework_web_filter_OncePerRequestFilter
+  ' extends:OncePerRequestFilter
+  filter_ExternalLoginFlow -[#B45626]-|> org_springframework_web_filter_OncePerRequestFilter
+!endif
+!if $shown("security", "security")
+  ' extends:AuthProvider<GuestAccountProvider.Profile, AuthIdentity.Guest>
+  security_GuestAccountProvider -[#345D9B]-|> security_AuthProvider
+  ' extends:AuthProvider<OAuth2AuthenticationToken, AuthIdentity.External>
+  security_OAuthProvider -[#345D9B]-|> security_AuthProvider
+  ' extends:AuthProvider<OAuth2AuthenticationToken, AuthIdentity.External>
+  security_OidcProvider -[#345D9B]-|> security_AuthProvider
+!endif
+!if $shown("service", "service")
+  ' extends:ArticleLookup
+  service_ArticleCatalog -[#345D9B]-|> service_ArticleLookup
+!endif
+!if $shown("data", "repository")
+  ' extends:AccountProfileRepository
+  repository_AccountRepository -[#345D9B]-|> repository_AccountProfileRepository
+  ' extends:IdentityRepository
+  repository_AccountRepository -[#345D9B]-|> repository_IdentityRepository
+  ' extends:SessionRepository
+  repository_AccountRepository -[#345D9B]-|> repository_SessionRepository
+  ' extends:CommentReadRepository
+  repository_CommentRepository -[#345D9B]-|> repository_CommentReadRepository
+  ' extends:CommentWriteRepository, method:isVisible
+  repository_CommentRepository -[#345D9B]-|> repository_CommentWriteRepository
+  ' extends:ModerationRepository
+  repository_CommentRepository -[#345D9B]-|> repository_ModerationRepository
+!endif
+!if $shown("data", "mapper") && $shown("data", "repository")
+  ' extends:CommentWriteLock
+  mapper_CommentUploadMapper -[#345D9B]-|> repository_CommentWriteLock
+  ' extends:UploadTokenRepository
+  mapper_CommentUploadMapper -[#345D9B]-|> repository_UploadTokenRepository
+  ' extends:PageViewRepository
+  mapper_PageViewMapper -[#345D9B]-|> repository_PageViewRepository
+!endif
+!if $shown("data", "mapper") && $shown("external", "external") && $cross
+  ' extends:BaseMapper<UserEntity>
+  mapper_AccountMapper -[#B45626]-|> com_baomidou_mybatisplus_core_mapper_BaseMapper
+  ' extends:BaseMapper<AttachmentEntity>
+  mapper_AttachmentMapper -[#B45626]-|> com_baomidou_mybatisplus_core_mapper_BaseMapper
+  ' extends:BaseMapper<CommentEntity>
+  mapper_CommentMapper -[#B45626]-|> com_baomidou_mybatisplus_core_mapper_BaseMapper
+  ' extends:BaseMapper<PageEntity>
+  mapper_PageMapper -[#B45626]-|> com_baomidou_mybatisplus_core_mapper_BaseMapper
+  ' extends:BaseMapper<SiteEntity>
+  mapper_SiteMapper -[#B45626]-|> com_baomidou_mybatisplus_core_mapper_BaseMapper
+!endif
+!if $shown("support", "exception") && $shown("external", "external") && $cross
+  ' extends:RuntimeException
+  exception_AccountNotFoundException -[#B45626]-|> java_lang_RuntimeException
+  ' extends:RuntimeException
+  exception_CommentException -[#B45626]-|> java_lang_RuntimeException
+!endif
+
+' ─── 实现 · 31 ───
+!if $shown("support", "config") && $shown("external", "external") && $cross
+  ' implements:InitializingBean
+  config_CommentSchemaUpgrade .[#B45626].|> org_springframework_beans_factory_InitializingBean
+  ' implements:InitializingBean
+  config_IdentitySchemaUpgrade .[#B45626].|> org_springframework_beans_factory_InitializingBean
+!endif
+!if $shown("security", "filter") && $shown("external", "external") && $cross
+  ' implements:AuthorizationRequestRepository<OAuth2AuthorizationRequest>
+  filter_ExternalLoginFlow .[#B45626].|> org_springframework_security_oauth2_client_web_AuthorizationRequestRepository
+!endif
+!if $shown("security", "security")
+  ' implements:GuestAccountProvider
+  security_AnonymousGuestProvider .[#345D9B].|> security_GuestAccountProvider
+  ' implements:OAuthProvider, method:authenticate
+  security_DefaultOAuthProvider .[#345D9B].|> security_OAuthProvider
+  ' implements:OidcProvider, method:authenticate
+  security_DefaultOidcProvider .[#345D9B].|> security_OidcProvider
+!endif
+!if $shown("service", "service")
+  ' implements:AttachmentMetadata
+  service_AttachmentService .[#345D9B].|> service_AttachmentMetadata
+  ' implements:AvatarQueries
+  service_AvatarService .[#345D9B].|> service_AvatarQueries
+  ' implements:GuestAvatars
+  service_AvatarService .[#345D9B].|> service_GuestAvatars
+  ' implements:ProfileAvatarUpdater
+  service_AvatarService .[#345D9B].|> service_ProfileAvatarUpdater
+  ' implements:CommentModeration
+  service_CommentModerationService .[#345D9B].|> service_CommentModeration
+  ' implements:CommentPublisher
+  service_CommentPublishingService .[#345D9B].|> service_CommentPublisher
+  ' implements:CommentQueries
+  service_CommentQueryService .[#345D9B].|> service_CommentQueries
+  ' implements:CommentVisibility
+  service_CommentQueryService .[#345D9B].|> service_CommentVisibility
+  ' implements:CommentAuthorResolver
+  service_CurrentCommentAuthorResolver .[#345D9B].|> service_CommentAuthorResolver
+  ' implements:SessionService
+  service_DatabaseSessionService .[#345D9B].|> service_SessionService
+  ' implements:AvatarDownloader
+  service_HttpAvatarDownloader .[#345D9B].|> service_AvatarDownloader
+  ' implements:ArticleCatalog
+  service_RepositoryArticleCatalog .[#345D9B].|> service_ArticleCatalog
+  ' implements:UploadTokenIssuer
+  service_UploadAuthorization .[#345D9B].|> service_UploadTokenIssuer
+  ' implements:UploadTokenVerifier
+  service_UploadAuthorization .[#345D9B].|> service_UploadTokenVerifier
+!endif
+!if $shown("data", "repository.sql") && $shown("data", "repository")
+  ' implements:AccountRepository
+  repository_sql_SqlAccountRepository .[#345D9B].|> repository_AccountRepository
+  ' implements:AttachmentRepository
+  repository_sql_SqlAttachmentRepository .[#345D9B].|> repository_AttachmentRepository
+  ' implements:AvatarRepository
+  repository_sql_SqlAvatarRepository .[#345D9B].|> repository_AvatarRepository
+  ' implements:CommentRepository
+  repository_sql_SqlCommentRepository .[#345D9B].|> repository_CommentRepository
+  ' implements:ImportRepository
+  repository_sql_SqlImportRepository .[#345D9B].|> repository_ImportRepository
+  ' implements:PageRepository
+  repository_sql_SqlPageRepository .[#345D9B].|> repository_PageRepository
+  ' implements:SiteRepository
+  repository_sql_SqlSiteRepository .[#345D9B].|> repository_SiteRepository
+!endif
+!if $shown("data", "storage")
+  ' implements:AttachmentStorage
+  storage_LocalAttachmentStorage .[#345D9B].|> storage_AttachmentStorage
+!endif
+!if $shown("model", "entity")
+  ' implements:AuthIdentity, constructor:External
+  entity_AuthIdentity_External .[#345D9B].|> entity_AuthIdentity
+  ' implements:AuthIdentity
+  entity_AuthIdentity_Guest .[#345D9B].|> entity_AuthIdentity
+!endif
+!if $shown("model", "entity") && $shown("external", "external") && $cross
+  ' implements:Principal
+  entity_Account .[#B45626].|> java_security_Principal
+!endif
+
+' ─── 字段关联 · 93 ───
+!if $shown("security", "filter")
+  ' field:limit, constructor:ExternalLoginFlow, method:doFilterInternal
+  filter_ExternalLoginFlow -[#345D9B]-> filter_AuthRateLimit
+!endif
+!if $shown("security", "filter") && $shown("security", "security")
+  ' field:providers, initializer:START, constructor:ExternalLoginFlow
+  filter_ExternalLoginFlow -[#345D9B]-> security_LoginProviders
+!endif
+!if $shown("security", "filter") && $shown("service", "service") && $cross
+  ' field:sessions, constructor:BearerAuthenticationFilter, method:doFilterInternal
+  filter_BearerAuthenticationFilter -[#B45626]-> service_SessionService
+  ' field:auth, constructor:ExternalLoginFlow, method:success
+  filter_ExternalLoginFlow -[#B45626]-> service_AuthService
+!endif
+!if $shown("security", "security")
+  ' field:options, constructor:LoginProviders, method:options
+  security_LoginProviders -[#345D9B]-> security_LoginProviders_Option
+!endif
+!if $shown("web", "controller") && $shown("security", "security") && $cross
+  ' field:providers, constructor:ArtalkAuthController, method:loginOrigin
+  controller_ArtalkAuthController -[#B45626]-> security_LoginProviders
+  ' field:providers, constructor:AuthController, method:providers
+  controller_AuthController -[#B45626]-> security_LoginProviders
+  ' field:providers, constructor:WalineAuthController, method:login
+  controller_WalineAuthController -[#B45626]-> security_LoginProviders
+!endif
+!if $shown("web", "controller")
+  ' field:responses, constructor:AdminCommentController, method:list
+  controller_AdminCommentController -[#345D9B]-> controller_CommentResponses
+  ' field:frontendSupport, constructor:ArtalkAuthController, method:methods
+  controller_ArtalkAuthController -[#345D9B]-> controller_FrontendSupport
+  ' field:frontend, constructor:ArtalkController, method:detail
+  controller_ArtalkController -[#345D9B]-> controller_FrontendSupport
+  ' field:responses, constructor:CommentController, method:list
+  controller_CommentController -[#345D9B]-> controller_CommentResponses
+  ' field:parser, constructor:CommentImportController, method:importComments
+  controller_CommentImportController -[#345D9B]-> controller_CommentImportParser
+  ' field:frontend, constructor:TwikooController, method:handle
+  controller_TwikooController -[#345D9B]-> controller_FrontendSupport
+  ' field:replies
+  controller_TwikooController_Comment -[#345D9B]-> controller_TwikooController_Comment
+  ' field:frontend, constructor:WalineController, method:list
+  controller_WalineController -[#345D9B]-> controller_FrontendSupport
+  ' field:children
+  controller_WalineController_Comment -[#345D9B]-> controller_WalineController_Comment
+!endif
+!if $shown("web", "controller") && $shown("service", "service") && $cross
+  ' field:moderation, constructor:AdminCommentController, method:list
+  controller_AdminCommentController -[#B45626]-> service_CommentModeration
+  ' field:accounts, constructor:AdminUserController, method:list
+  controller_AdminUserController -[#B45626]-> service_AccountService
+  ' field:sessions, constructor:AdminUserController, method:revokeAll
+  controller_AdminUserController -[#B45626]-> service_SessionService
+  ' field:accounts, constructor:ArtalkAuthController, method:update
+  controller_ArtalkAuthController -[#B45626]-> service_AccountService
+  ' field:sessions, constructor:ArtalkAuthController, method:logout
+  controller_ArtalkAuthController -[#B45626]-> service_SessionService
+  ' field:publisher, constructor:ArtalkController, method:create
+  controller_ArtalkController -[#B45626]-> service_CommentPublisher
+  ' field:comments, constructor:ArtalkController, method:detail
+  controller_ArtalkController -[#B45626]-> service_CommentQueries
+  ' field:views, constructor:ArtalkController, method:list
+  controller_ArtalkController -[#B45626]-> service_PageViewService
+  ' field:attachments, constructor:AttachmentController, method:upload
+  controller_AttachmentController -[#B45626]-> service_AttachmentService
+  ' field:accounts, constructor:AuthController, method:update
+  controller_AuthController -[#B45626]-> service_AccountService
+  ' field:sessions, constructor:AuthController, method:logout
+  controller_AuthController -[#B45626]-> service_SessionService
+  ' field:avatars, constructor:AvatarController, method:avatar
+  controller_AvatarController -[#B45626]-> service_AvatarQueries
+  ' field:publisher, constructor:CommentController, method:createByKey
+  controller_CommentController -[#B45626]-> service_CommentPublisher
+  ' field:comments, constructor:CommentController, method:list
+  controller_CommentController -[#B45626]-> service_CommentQueries
+  ' field:service, constructor:CommentImportController, method:importComments
+  controller_CommentImportController -[#B45626]-> service_CommentImportService
+  ' field:attachments, constructor:CommentResponses, method:list
+  controller_CommentResponses -[#B45626]-> service_AttachmentMetadata
+  ' field:attachments, constructor:FrontendSupport, method:media
+  controller_FrontendSupport -[#B45626]-> service_AttachmentMetadata
+  ' field:views, constructor:PageViewController, method:read
+  controller_PageViewController -[#B45626]-> service_PageViewService
+  ' field:publisher, constructor:TwikooController, method:create
+  controller_TwikooController -[#B45626]-> service_CommentPublisher
+  ' field:comments, constructor:TwikooController, method:handle
+  controller_TwikooController -[#B45626]-> service_CommentQueries
+  ' field:views, constructor:TwikooController, method:handle
+  controller_TwikooController -[#B45626]-> service_PageViewService
+  ' field:publisher, constructor:WalineController, method:create
+  controller_WalineController -[#B45626]-> service_CommentPublisher
+  ' field:comments, constructor:WalineController, method:list
+  controller_WalineController -[#B45626]-> service_CommentQueries
+  ' field:views, constructor:WalineController, method:pageViews
+  controller_WalineController -[#B45626]-> service_PageViewService
+!endif
+!if $shown("web", "controller") && $shown("model", "entity") && $cross
+  ' field:auth_provider
+  controller_ArtalkController_Comment -[#B45626]-> entity_AuthBadge
+!endif
+!if $shown("service", "service") && $shown("security", "security") && $cross
+  ' field:oauth, constructor:AuthService, method:identifyExternal
+  service_AuthService -[#B45626]-> security_OAuthProvider
+  ' field:oidc, constructor:AuthService, method:identifyExternal
+  service_AuthService -[#B45626]-> security_OidcProvider
+  ' field:currentAccount, constructor:CurrentCommentAuthorResolver, method:resolve
+  service_CurrentCommentAuthorResolver -[#B45626]-> security_CurrentAccount
+  ' field:guests, constructor:CurrentCommentAuthorResolver
+  service_CurrentCommentAuthorResolver -[#B45626]-> security_GuestAccountProvider
+!endif
+!if $shown("service", "service")
+  ' field:comments, constructor:AttachmentService, method:download
+  service_AttachmentService -[#345D9B]-> service_CommentVisibility
+  ' field:authorization, constructor:AttachmentService, method:upload
+  service_AttachmentService -[#345D9B]-> service_UploadTokenVerifier
+  ' field:avatars, constructor:AuthService, method:login
+  service_AuthService -[#345D9B]-> service_ProfileAvatarUpdater
+  ' field:sessions, constructor:AuthService, method:issue
+  service_AuthService -[#345D9B]-> service_SessionService
+  ' field:downloader, constructor:AvatarService, method:refresh
+  service_AvatarService -[#345D9B]-> service_AvatarDownloader
+  ' field:catalog, constructor:CommentImportService, method:execute
+  service_CommentImportService -[#345D9B]-> service_ArticleCatalog
+  ' field:visibility, constructor:CommentModerationService, method:moderate
+  service_CommentModerationService -[#345D9B]-> service_CommentVisibility
+  ' field:catalog, constructor:CommentPublishingService, method:persist
+  service_CommentPublishingService -[#345D9B]-> service_ArticleCatalog
+  ' field:authors, constructor:CommentPublishingService, method:persist
+  service_CommentPublishingService -[#345D9B]-> service_CommentAuthorResolver
+  ' field:avatars, constructor:CommentPublishingService, method:persist
+  service_CommentPublishingService -[#345D9B]-> service_GuestAvatars
+  ' field:uploads, constructor:CommentPublishingService, method:create
+  service_CommentPublishingService -[#345D9B]-> service_UploadTokenIssuer
+  ' field:catalog, constructor:CommentQueryService, method:listApproved
+  service_CommentQueryService -[#345D9B]-> service_ArticleLookup
+!endif
+!if $shown("service", "service") && $shown("data", "repository") && $cross
+  ' field:accounts, constructor:AccountService, method:updateProfile
+  service_AccountService -[#B45626]-> repository_AccountProfileRepository
+  ' field:repository, constructor:AttachmentService, method:metadata
+  service_AttachmentService -[#B45626]-> repository_AttachmentRepository
+  ' field:commentLock, constructor:AttachmentService, method:upload
+  service_AttachmentService -[#B45626]-> repository_CommentWriteLock
+  ' field:profiles, constructor:AuthService, method:login
+  service_AuthService -[#B45626]-> repository_IdentityRepository
+  ' field:avatars, constructor:AvatarService, method:find
+  service_AvatarService -[#B45626]-> repository_AvatarRepository
+  ' field:comments, constructor:CommentImportService, method:execute
+  service_CommentImportService -[#B45626]-> repository_CommentWriteRepository
+  ' field:imports, constructor:CommentImportService, method:execute
+  service_CommentImportService -[#B45626]-> repository_ImportRepository
+  ' field:comments, constructor:CommentModerationService, method:listForModeration
+  service_CommentModerationService -[#B45626]-> repository_ModerationRepository
+  ' field:comments, constructor:CommentPublishingService, method:submit
+  service_CommentPublishingService -[#B45626]-> repository_CommentWriteRepository
+  ' field:comments, constructor:CommentQueryService, method:listApproved
+  service_CommentQueryService -[#B45626]-> repository_CommentReadRepository
+  ' field:sessions, constructor:DatabaseSessionService, method:issue
+  service_DatabaseSessionService -[#B45626]-> repository_SessionRepository
+  ' field:views, constructor:PageViewService, method:increment
+  service_PageViewService -[#B45626]-> repository_PageViewRepository
+  ' field:pages, constructor:RepositoryArticleCatalog, method:findPageId
+  service_RepositoryArticleCatalog -[#B45626]-> repository_PageRepository
+  ' field:sites, constructor:RepositoryArticleCatalog, method:findSiteId
+  service_RepositoryArticleCatalog -[#B45626]-> repository_SiteRepository
+  ' field:tokens, constructor:UploadAuthorization, method:issue
+  service_UploadAuthorization -[#B45626]-> repository_UploadTokenRepository
+!endif
+!if $shown("service", "service") && $shown("data", "storage") && $cross
+  ' field:storage, constructor:AttachmentService, method:upload
+  service_AttachmentService -[#B45626]-> storage_AttachmentStorage
+!endif
+!if $shown("service", "service") && $shown("model", "entity") && $cross
+  ' field:comment
+  service_CommentImportService_Planned -[#B45626]-> entity_CommentEntity
+  ' field:user
+  service_SessionService_Login -[#B45626]-> entity_Account
+!endif
+!if $shown("service", "service") && $shown("model", "dto") && $cross
+  ' field:info
+  service_AttachmentService_Download -[#B45626]-> dto_AttachmentInfo
+  ' field:request
+  service_CommentAuthorResolver_Draft -[#B45626]-> dto_CommentCreateRequest
+  ' field:entry
+  service_CommentImportService_Planned -[#B45626]-> dto_CommentImportBatch_Entry
+!endif
+!if $shown("data", "repository.sql") && $shown("data", "mapper")
+  ' field:accounts, constructor:SqlAccountRepository, method:findIdentity
+  repository_sql_SqlAccountRepository -[#345D9B]-> mapper_AccountMapper
+  ' field:sessions, constructor:SqlAccountRepository, method:startSession
+  repository_sql_SqlAccountRepository -[#345D9B]-> mapper_SessionMapper
+  ' field:mapper, constructor:SqlAttachmentRepository
+  repository_sql_SqlAttachmentRepository -[#345D9B]-> mapper_AttachmentMapper
+  ' field:mapper, constructor:SqlAvatarRepository, method:find
+  repository_sql_SqlAvatarRepository -[#345D9B]-> mapper_AvatarMapper
+  ' field:mapper, constructor:SqlCommentRepository, method:findApprovedByPageId
+  repository_sql_SqlCommentRepository -[#345D9B]-> mapper_CommentMapper
+  ' field:mapper, constructor:SqlImportRepository, method:lookup
+  repository_sql_SqlImportRepository -[#345D9B]-> mapper_ImportMapper
+  ' field:mapper, constructor:SqlPageRepository
+  repository_sql_SqlPageRepository -[#345D9B]-> mapper_PageMapper
+  ' field:mapper, constructor:SqlSiteRepository
+  repository_sql_SqlSiteRepository -[#345D9B]-> mapper_SiteMapper
+!endif
+!if $shown("model", "entity")
+  ' field:authProvider
+  entity_Account -[#345D9B]-> entity_AuthBadge
+  ' field:account
+  entity_AuthIdentity_Member -[#345D9B]-> entity_Account
+!endif
+!if $shown("model", "dto") && $shown("model", "entity")
+  ' field:status
+  dto_CommentImportBatch_Entry -[#345D9B]-> entity_CommentStatus
+!endif
+!if $shown("model", "dto")
+  ' field:entries
+  dto_CommentImportBatch -[#345D9B]-> dto_CommentImportBatch_Entry
+  ' field:comments
+  dto_CommentPage -[#345D9B]-> dto_CommentView
+  ' field:attachments, method:from
+  dto_CommentResponse -[#345D9B]-> dto_AttachmentInfo
+!endif
+
+' ─── 使用依赖 · 224 ───
+!if $uses
+!if $shown("support", "root") && $shown("data", "mapper") && $cross
+  ' annotation:NightcordApplication
+  NightcordApplication .[#B45626].> mapper_CommentMapper
+!endif
+!if $shown("support", "config") && $shown("security", "filter") && $cross
+  ' method:securityFilterChain
+  config_SecurityConfig .[#B45626].> filter_BearerAuthenticationFilter
+  ' method:securityFilterChain
+  config_SecurityConfig .[#B45626].> filter_ExternalLoginFlow
+!endif
+!if $shown("support", "config") && $shown("security", "security") && $cross
+  ' method:securityFilterChain
+  config_SecurityConfig .[#B45626].> security_LoginProviders
+  ' method:securityFilterChain
+  config_SecurityConfig .[#B45626].> security_QqOAuthClient
+!endif
+!if $shown("support", "config") && $shown("service", "service") && $cross
+  ' method:securityFilterChain
+  config_SecurityConfig .[#B45626].> service_AuthService
+  ' method:securityFilterChain
+  config_SecurityConfig .[#B45626].> service_SessionService
+!endif
+!if $shown("security", "filter") && $shown("security", "security")
+  ' method:doFilterInternal, method:matchesProtocol
+  filter_ExternalLoginFlow .[#345D9B].> security_LoginProviders_Option
+!endif
+!if $shown("security", "filter") && $shown("service", "service") && $cross
+  ' method:success, method:walineCallback
+  filter_ExternalLoginFlow .[#B45626].> service_SessionService_Login
+!endif
+!if $shown("security", "filter") && $shown("model", "entity") && $cross
+  ' method:doFilterInternal
+  filter_BearerAuthenticationFilter .[#B45626].> entity_Account
+  ' method:walineCallback
+  filter_ExternalLoginFlow .[#B45626].> entity_Account
+!endif
+!if $shown("security", "filter") && $shown("support", "util") && $cross
+  ' method:success
+  filter_ExternalLoginFlow .[#B45626].> util_OpaqueTokens
+!endif
+!if $shown("security", "security")
+  ' method:authenticate
+  security_AnonymousGuestProvider .[#345D9B].> security_GuestAccountProvider_Profile
+  ' generic:AuthProvider<GuestAccountProvider.Profile, AuthIdentity.Guest>
+  security_GuestAccountProvider .[#345D9B].> security_GuestAccountProvider_Profile
+  ' constructor:LoginProviders
+  security_LoginProviders .[#345D9B].> security_QqOAuthClient
+!endif
+!if $shown("security", "security") && $shown("model", "entity") && $cross
+  ' method:authenticate
+  security_AnonymousGuestProvider .[#B45626].> entity_AuthIdentity_Guest
+  ' bound:I
+  security_AuthProvider .[#B45626].> entity_AuthIdentity
+  ' method:current
+  security_CurrentAccount .[#B45626].> entity_Account
+  ' method:authenticate
+  security_DefaultOAuthProvider .[#B45626].> entity_AuthIdentity
+  ' method:authenticate
+  security_DefaultOAuthProvider .[#B45626].> entity_AuthIdentity_External
+  ' method:authenticate
+  security_DefaultOidcProvider .[#B45626].> entity_AuthIdentity
+  ' method:authenticate
+  security_DefaultOidcProvider .[#B45626].> entity_AuthIdentity_External
+  ' generic:AuthProvider<GuestAccountProvider.Profile, AuthIdentity.Guest>
+  security_GuestAccountProvider .[#B45626].> entity_AuthIdentity_Guest
+  ' generic:AuthProvider<OAuth2AuthenticationToken, AuthIdentity.External>
+  security_OAuthProvider .[#B45626].> entity_AuthIdentity_External
+  ' generic:AuthProvider<OAuth2AuthenticationToken, AuthIdentity.External>
+  security_OidcProvider .[#B45626].> entity_AuthIdentity_External
+!endif
+!if $shown("web", "controller") && $shown("security", "security") && $cross
+  ' method:methods
+  controller_ArtalkAuthController .[#B45626].> security_LoginProviders_Option
+  ' method:providers
+  controller_AuthController .[#B45626].> security_LoginProviders_Option
+  ' method:login
+  controller_WalineAuthController .[#B45626].> security_LoginProviders_Option
+!endif
+!if $shown("web", "controller")
+  ' method:access
+  controller_AdminUserController .[#345D9B].> controller_AdminUserController_Access
+  ' method:methods
+  controller_ArtalkAuthController .[#345D9B].> controller_ArtalkAuthController_Method
+  ' method:update
+  controller_ArtalkAuthController .[#345D9B].> controller_ArtalkAuthController_Profile
+  ' method:detail, method:create, method:render
+  controller_ArtalkController .[#345D9B].> controller_ArtalkController_Comment
+  ' method:create
+  controller_ArtalkController .[#345D9B].> controller_ArtalkController_Submission
+  ' method:recordVisit
+  controller_ArtalkController .[#345D9B].> controller_ArtalkController_Visit
+  ' method:detail, method:list, method:create
+  controller_ArtalkController .[#345D9B].> controller_FrontendSupport_Media
+  ' method:update
+  controller_AuthController .[#345D9B].> controller_AuthController_Profile
+  ' method:parse, method:collect, method:parseEntry
+  controller_CommentImportParser .[#345D9B].> controller_CommentImportParser_Format
+  ' annotation:FrontendErrors
+  controller_FrontendErrors .[#345D9B].> controller_TwikooController
+  ' annotation:FrontendErrors
+  controller_FrontendErrors .[#345D9B].> controller_WalineController
+  ' method:invalidRequest
+  controller_FrontendErrors .[#345D9B].> controller_WalineController_Response
+  ' method:media, method:renderMedia
+  controller_FrontendSupport .[#345D9B].> controller_FrontendSupport_Media
+  ' method:list, method:render
+  controller_TwikooController .[#345D9B].> controller_FrontendSupport_Media
+  ' method:list, method:render
+  controller_TwikooController .[#345D9B].> controller_TwikooController_Comment
+  ' method:handle, method:list, method:create
+  controller_TwikooController .[#345D9B].> controller_TwikooController_Event
+  ' method:list, method:create, method:render
+  controller_WalineController .[#345D9B].> controller_FrontendSupport_Media
+  ' method:recordVisit
+  controller_WalineController .[#345D9B].> controller_WalineController_Article
+  ' method:list, method:render
+  controller_WalineController .[#345D9B].> controller_WalineController_Comment
+  ' method:list, method:counts, method:create
+  controller_WalineController .[#345D9B].> controller_WalineController_Response
+  ' method:create
+  controller_WalineController .[#345D9B].> controller_WalineController_Submission
+!endif
+!if $shown("web", "controller") && $shown("service", "service") && $cross
+  ' method:download
+  controller_AttachmentController .[#B45626].> service_AttachmentService_Download
+!endif
+!if $shown("web", "controller") && $shown("model", "entity") && $cross
+  ' method:reject, method:spam, method:delete
+  controller_AdminCommentController .[#B45626].> entity_CommentStatus
+  ' method:list, method:access
+  controller_AdminUserController .[#B45626].> entity_Account
+  ' method:user, method:status, method:avatar
+  controller_ArtalkAuthController .[#B45626].> entity_Account
+  ' method:methods, method:status
+  controller_ArtalkAuthController .[#B45626].> entity_AuthBadge
+  ' method:me, method:update, method:logoutAll
+  controller_AuthController .[#B45626].> entity_Account
+  ' method:status
+  controller_CommentImportParser .[#B45626].> entity_CommentStatus
+  ' method:one, method:list
+  controller_CommentResponses .[#B45626].> entity_CommentEntity
+!endif
+!if $shown("web", "controller") && $shown("model", "dto") && $cross
+  ' method:list, method:approve, method:reject
+  controller_AdminCommentController .[#B45626].> dto_CommentResponse
+  ' method:accountNotFound, method:status, method:fileTooLarge
+  controller_ApiExceptionHandler .[#B45626].> dto_ErrorResponse
+  ' method:create
+  controller_ArtalkController .[#B45626].> dto_CommentCreateRequest
+  ' method:list
+  controller_ArtalkController .[#B45626].> dto_CommentPage
+  ' method:detail, method:list, method:render
+  controller_ArtalkController .[#B45626].> dto_CommentView
+  ' method:list
+  controller_ArtalkController .[#B45626].> dto_CommentWindow
+  ' method:upload, method:download
+  controller_AttachmentController .[#B45626].> dto_AttachmentInfo
+  ' method:createByKey, method:create
+  controller_CommentController .[#B45626].> dto_CommentCreateRequest
+  ' method:listByKey, method:createByKey, method:list
+  controller_CommentController .[#B45626].> dto_CommentResponse
+  ' method:importComments, method:conflict, method:databaseFailure
+  controller_CommentImportController .[#B45626].> dto_ErrorResponse
+  ' method:parse
+  controller_CommentImportParser .[#B45626].> dto_CommentImportBatch
+  ' method:parse, method:collect, method:parseEntry
+  controller_CommentImportParser .[#B45626].> dto_CommentImportBatch_Entry
+  ' method:list
+  controller_CommentResponses .[#B45626].> dto_AttachmentInfo
+  ' method:one, method:list
+  controller_CommentResponses .[#B45626].> dto_CommentResponse
+  ' method:media, method:renderMedia
+  controller_FrontendSupport .[#B45626].> dto_AttachmentInfo
+  ' method:threads
+  controller_FrontendSupport .[#B45626].> dto_CommentPage
+  ' method:link, method:html, method:media
+  controller_FrontendSupport .[#B45626].> dto_CommentView
+  ' method:create
+  controller_TwikooController .[#B45626].> dto_CommentCreateRequest
+  ' method:list
+  controller_TwikooController .[#B45626].> dto_CommentPage
+  ' method:list, method:create, method:render
+  controller_TwikooController .[#B45626].> dto_CommentView
+  ' method:list
+  controller_TwikooController .[#B45626].> dto_CommentWindow
+  ' method:create
+  controller_WalineController .[#B45626].> dto_CommentCreateRequest
+  ' method:list
+  controller_WalineController .[#B45626].> dto_CommentPage
+  ' method:list, method:create, method:render
+  controller_WalineController .[#B45626].> dto_CommentView
+  ' method:list
+  controller_WalineController .[#B45626].> dto_CommentWindow
+!endif
+!if $shown("web", "controller") && $shown("support", "exception") && $cross
+  ' method:accountNotFound
+  controller_ApiExceptionHandler .[#B45626].> exception_AccountNotFoundException
+  ' method:handleCommentException
+  controller_ApiExceptionHandler .[#B45626].> exception_CommentException
+  ' method:invalidRequest
+  controller_FrontendErrors .[#B45626].> exception_CommentException
+!endif
+!if $shown("web", "controller") && $shown("support", "util") && $cross
+  ' method:avatar
+  controller_FrontendSupport .[#B45626].> util_AvatarUrls
+  ' method:login
+  controller_WalineAuthController .[#B45626].> util_OpaqueTokens
+!endif
+!if $shown("service", "service") && $shown("security", "security") && $cross
+  ' method:identifyExternal
+  service_AuthService .[#B45626].> security_AuthProvider
+  ' method:guestDraft
+  service_CurrentCommentAuthorResolver .[#B45626].> security_AuthProvider
+  ' method:guestDraft
+  service_CurrentCommentAuthorResolver .[#B45626].> security_GuestAccountProvider_Profile
+!endif
+!if $shown("service", "service")
+  ' method:upload
+  service_AttachmentService .[#345D9B].> service_AttachmentMedia
+  ' method:download
+  service_AttachmentService .[#345D9B].> service_AttachmentService_Download
+  ' method:contact
+  service_AuthService .[#345D9B].> service_AuthService_Contact
+  ' method:login, method:signIn, method:issue
+  service_AuthService .[#345D9B].> service_SessionService_Login
+  ' method:resolve
+  service_CommentAuthorResolver .[#345D9B].> service_CommentAuthorResolver_Draft
+  ' method:execute
+  service_CommentImportService .[#345D9B].> service_ArticleLookup
+  ' method:execute, method:plan
+  service_CommentImportService .[#345D9B].> service_CommentImportService_Planned
+  ' method:plan, method:createComment
+  service_CommentImportService .[#345D9B].> service_CommentImportService_Reference
+  ' method:execute
+  service_CommentImportService .[#345D9B].> service_CommentImportService_Result
+  ' method:listForModeration
+  service_CommentModerationService .[#345D9B].> service_ArticleKeys
+  ' method:persist
+  service_CommentPublishingService .[#345D9B].> service_CommentAuthorResolver_Draft
+  ' method:counts
+  service_CommentQueryService .[#345D9B].> service_ArticleKeys
+  ' method:resolve, method:guestDraft
+  service_CurrentCommentAuthorResolver .[#345D9B].> service_CommentAuthorResolver_Draft
+  ' method:issue
+  service_DatabaseSessionService .[#345D9B].> service_SessionService_Login
+  ' method:increment, method:count, method:counts
+  service_PageViewService .[#345D9B].> service_ArticleKeys
+  ' method:findSiteId, method:findPageId, method:ensureSiteId
+  service_RepositoryArticleCatalog .[#345D9B].> service_ArticleKeys
+  ' method:issue
+  service_SessionService .[#345D9B].> service_SessionService_Login
+!endif
+!if $shown("service", "service") && $shown("data", "repository") && $cross
+  ' method:execute, method:plan
+  service_CommentImportService .[#B45626].> repository_ImportRepository_Existing
+!endif
+!if $shown("service", "service") && $shown("model", "entity") && $cross
+  ' method:updateProfile, method:list, method:changeAccess
+  service_AccountService .[#B45626].> entity_Account
+  ' method:login, method:issue
+  service_AuthService .[#B45626].> entity_Account
+  ' method:identifyExternal
+  service_AuthService .[#B45626].> entity_AuthIdentity
+  ' method:identifyExternal, method:login, method:signIn
+  service_AuthService .[#B45626].> entity_AuthIdentity_External
+  ' method:signIn, method:issue
+  service_AuthService .[#B45626].> entity_AuthIdentity_Member
+  ' method:refresh
+  service_AvatarService .[#B45626].> entity_Account
+  ' method:execute, method:plan, method:createComment
+  service_CommentImportService .[#B45626].> entity_CommentEntity
+  ' method:listForModeration, method:approve, method:moderate
+  service_CommentModeration .[#B45626].> entity_CommentEntity
+  ' method:moderate
+  service_CommentModeration .[#B45626].> entity_CommentStatus
+  ' method:listForModeration, method:approve, method:moderate
+  service_CommentModerationService .[#B45626].> entity_CommentEntity
+  ' method:listForModeration, method:approve, method:moderate
+  service_CommentModerationService .[#B45626].> entity_CommentStatus
+  ' method:create, method:submit, method:persist
+  service_CommentPublishingService .[#B45626].> entity_CommentEntity
+  ' method:listApproved
+  service_CommentQueries .[#B45626].> entity_CommentEntity
+  ' method:listApproved
+  service_CommentQueryService .[#B45626].> entity_CommentEntity
+  ' method:resolve
+  service_CurrentCommentAuthorResolver .[#B45626].> entity_Account
+  ' method:guestDraft
+  service_CurrentCommentAuthorResolver .[#B45626].> entity_AuthIdentity_Guest
+  ' method:issue, method:authenticate
+  service_DatabaseSessionService .[#B45626].> entity_Account
+  ' method:issue
+  service_DatabaseSessionService .[#B45626].> entity_AuthIdentity_Member
+  ' method:refresh
+  service_ProfileAvatarUpdater .[#B45626].> entity_Account
+  ' method:findPageId, method:ensurePageId
+  service_RepositoryArticleCatalog .[#B45626].> entity_PageEntity
+  ' method:findSiteId, method:ensureSiteId
+  service_RepositoryArticleCatalog .[#B45626].> entity_SiteEntity
+  ' method:authenticate
+  service_SessionService .[#B45626].> entity_Account
+  ' method:issue
+  service_SessionService .[#B45626].> entity_AuthIdentity_Member
+!endif
+!if $shown("service", "service") && $shown("model", "dto") && $cross
+  ' method:counts
+  service_ArticleKeys .[#B45626].> dto_PageCount
+  ' method:metadata
+  service_AttachmentMetadata .[#B45626].> dto_AttachmentInfo
+  ' method:metadata, method:upload, method:download
+  service_AttachmentService .[#B45626].> dto_AttachmentInfo
+  ' method:resolve
+  service_CommentAuthorResolver .[#B45626].> dto_CommentCreateRequest
+  ' method:execute, method:plan
+  service_CommentImportService .[#B45626].> dto_CommentImportBatch
+  ' method:execute, method:plan, method:fingerprint
+  service_CommentImportService .[#B45626].> dto_CommentImportBatch_Entry
+  ' method:plan
+  service_CommentImportService .[#B45626].> dto_CommentLineage
+  ' method:create, method:submit
+  service_CommentPublisher .[#B45626].> dto_CommentCreateRequest
+  ' method:create
+  service_CommentPublisher .[#B45626].> dto_CommentResponse
+  ' method:submit
+  service_CommentPublisher .[#B45626].> dto_CommentView
+  ' method:create, method:submit, method:persist
+  service_CommentPublishingService .[#B45626].> dto_CommentCreateRequest
+  ' method:persist
+  service_CommentPublishingService .[#B45626].> dto_CommentLineage
+  ' method:create
+  service_CommentPublishingService .[#B45626].> dto_CommentResponse
+  ' method:submit
+  service_CommentPublishingService .[#B45626].> dto_CommentView
+  ' method:listApproved
+  service_CommentQueries .[#B45626].> dto_CommentPage
+  ' method:findApproved
+  service_CommentQueries .[#B45626].> dto_CommentView
+  ' method:listApproved
+  service_CommentQueries .[#B45626].> dto_CommentWindow
+  ' method:listApproved
+  service_CommentQueryService .[#B45626].> dto_CommentPage
+  ' method:findApproved
+  service_CommentQueryService .[#B45626].> dto_CommentView
+  ' method:listApproved
+  service_CommentQueryService .[#B45626].> dto_CommentWindow
+  ' method:resolve, method:guestDraft
+  service_CurrentCommentAuthorResolver .[#B45626].> dto_CommentCreateRequest
+  ' method:increment, method:count
+  service_PageViewService .[#B45626].> dto_PageCount
+!endif
+!if $shown("service", "service") && $shown("support", "exception") && $cross
+  ' method:approve, method:requireComment, method:updateModeration
+  service_CommentModerationService .[#B45626].> exception_CommentException
+  ' method:persist
+  service_CommentPublishingService .[#B45626].> exception_CommentException
+  ' method:resolveParent
+  service_CommentQueryService .[#B45626].> exception_CommentException
+!endif
+!if $shown("service", "service") && $shown("support", "util") && $cross
+  ' method:refresh
+  service_AvatarService .[#B45626].> util_AvatarUrls
+  ' method:issue, method:authenticate, method:logout
+  service_DatabaseSessionService .[#B45626].> util_OpaqueTokens
+  ' method:issue, method:matches
+  service_UploadAuthorization .[#B45626].> util_OpaqueTokens
+!endif
+!if $shown("data", "repository")
+  ' method:lookup
+  repository_ImportRepository .[#345D9B].> repository_ImportRepository_Existing
+!endif
+!if $shown("data", "repository") && $shown("model", "entity") && $cross
+  ' method:get, method:list, method:updateProfile
+  repository_AccountProfileRepository .[#B45626].> entity_Account
+  ' method:findApprovedByPageId
+  repository_CommentReadRepository .[#B45626].> entity_CommentEntity
+  ' method:findByIdAndPageId, method:save
+  repository_CommentWriteRepository .[#B45626].> entity_CommentEntity
+  ' method:get
+  repository_IdentityRepository .[#B45626].> entity_Account
+  ' method:findIdentity, method:createIdentity
+  repository_IdentityRepository .[#B45626].> entity_AuthIdentity_External
+  ' method:findIdentity, method:createIdentity
+  repository_IdentityRepository .[#B45626].> entity_AuthIdentity_Member
+  ' method:findForModeration, method:findById, method:updateModeration
+  repository_ModerationRepository .[#B45626].> entity_CommentEntity
+  ' method:findBySiteIdAndExternalId, method:save
+  repository_PageRepository .[#B45626].> entity_PageEntity
+  ' method:authenticated
+  repository_SessionRepository .[#B45626].> entity_Account
+  ' method:findBySiteKey, method:save
+  repository_SiteRepository .[#B45626].> entity_SiteEntity
+!endif
+!if $shown("data", "repository") && $shown("model", "dto") && $cross
+  ' method:insert, method:find, method:forComments
+  repository_AttachmentRepository .[#B45626].> dto_AttachmentInfo
+  ' method:findApproved
+  repository_CommentReadRepository .[#B45626].> dto_CommentPage
+  ' method:findApprovedByNumber
+  repository_CommentReadRepository .[#B45626].> dto_CommentView
+  ' method:findApproved
+  repository_CommentReadRepository .[#B45626].> dto_CommentWindow
+  ' method:countByArticle
+  repository_CommentReadRepository .[#B45626].> dto_PageCount
+  ' method:isVisible
+  repository_CommentRepository .[#B45626].> dto_CommentLineage
+  ' method:lineage
+  repository_CommentWriteRepository .[#B45626].> dto_CommentLineage
+  ' method:findView
+  repository_CommentWriteRepository .[#B45626].> dto_CommentView
+  ' method:countByArticle
+  repository_PageViewRepository .[#B45626].> dto_PageCount
+!endif
+!if $shown("data", "repository.sql") && $shown("data", "repository")
+  ' method:lookup
+  repository_sql_SqlImportRepository .[#345D9B].> repository_ImportRepository_Existing
+!endif
+!if $shown("data", "repository.sql") && $shown("data", "mapper")
+  ' method:bytes
+  repository_sql_SqlAvatarRepository .[#345D9B].> mapper_AvatarMapper_Image
+  ' method:lookup
+  repository_sql_SqlImportRepository .[#345D9B].> mapper_ImportMapper_ImportedComment
+!endif
+!if $shown("data", "repository.sql") && $shown("model", "entity") && $cross
+  ' method:get, method:list, method:updateProfile
+  repository_sql_SqlAccountRepository .[#B45626].> entity_Account
+  ' method:identityKey, method:findIdentity, method:createIdentity
+  repository_sql_SqlAccountRepository .[#B45626].> entity_AuthIdentity_External
+  ' method:findIdentity, method:createIdentity
+  repository_sql_SqlAccountRepository .[#B45626].> entity_AuthIdentity_Member
+  ' method:findIdentity, method:createIdentity, method:requireProfile
+  repository_sql_SqlAccountRepository .[#B45626].> entity_UserEntity
+  ' method:count, method:insert, method:forComments
+  repository_sql_SqlAttachmentRepository .[#B45626].> entity_AttachmentEntity
+  ' method:findApprovedByPageId, method:findForModeration, method:findByIdAndPageId
+  repository_sql_SqlCommentRepository .[#B45626].> entity_CommentEntity
+  ' method:findBySiteIdAndExternalId, method:save
+  repository_sql_SqlPageRepository .[#B45626].> entity_PageEntity
+  ' method:findBySiteKey, method:save
+  repository_sql_SqlSiteRepository .[#B45626].> entity_SiteEntity
+!endif
+!if $shown("data", "repository.sql") && $shown("model", "dto") && $cross
+  ' method:insert, method:find, method:forComments
+  repository_sql_SqlAttachmentRepository .[#B45626].> dto_AttachmentInfo
+  ' method:lineage
+  repository_sql_SqlCommentRepository .[#B45626].> dto_CommentLineage
+  ' method:findApproved
+  repository_sql_SqlCommentRepository .[#B45626].> dto_CommentPage
+  ' method:findApproved
+  repository_sql_SqlCommentRepository .[#B45626].> dto_CommentTotals
+  ' method:findApproved, method:findView, method:findApprovedByNumber
+  repository_sql_SqlCommentRepository .[#B45626].> dto_CommentView
+  ' method:findApproved
+  repository_sql_SqlCommentRepository .[#B45626].> dto_CommentWindow
+  ' method:countByArticle
+  repository_sql_SqlCommentRepository .[#B45626].> dto_PageCount
+!endif
+!if $shown("data", "repository.sql") && $shown("support", "exception") && $cross
+  ' method:requireProfile, method:changeAccess
+  repository_sql_SqlAccountRepository .[#B45626].> exception_AccountNotFoundException
+!endif
+!if $shown("data", "repository.sql") && $shown("support", "util") && $cross
+  ' method:identityKey
+  repository_sql_SqlAccountRepository .[#B45626].> util_OpaqueTokens
+!endif
+!if $shown("data", "mapper")
+  ' method:findByKey, method:findVisibleGuest, method:findGuestForModeration
+  mapper_AvatarMapper .[#345D9B].> mapper_AvatarMapper_Image
+  ' method:lookup
+  mapper_ImportMapper .[#345D9B].> mapper_ImportMapper_ImportedComment
+!endif
+!if $shown("data", "mapper") && $shown("model", "entity") && $cross
+  ' method:findIdentity, method:bindIdentity
+  mapper_AccountMapper .[#B45626].> entity_AuthIdentity_External
+  ' generic:BaseMapper<UserEntity>, method:findProfile, method:listProfiles
+  mapper_AccountMapper .[#B45626].> entity_UserEntity
+  ' generic:BaseMapper<AttachmentEntity>
+  mapper_AttachmentMapper .[#B45626].> entity_AttachmentEntity
+  ' generic:BaseMapper<CommentEntity>, method:updateModeration, method:findForModeration
+  mapper_CommentMapper .[#B45626].> entity_CommentEntity
+  ' generic:BaseMapper<PageEntity>
+  mapper_PageMapper .[#B45626].> entity_PageEntity
+  ' method:authenticated
+  mapper_SessionMapper .[#B45626].> entity_UserEntity
+  ' generic:BaseMapper<SiteEntity>
+  mapper_SiteMapper .[#B45626].> entity_SiteEntity
+!endif
+!if $shown("data", "mapper") && $shown("model", "dto") && $cross
+  ' method:lineage
+  mapper_CommentMapper .[#B45626].> dto_CommentLineage
+  ' method:countVisible
+  mapper_CommentMapper .[#B45626].> dto_CommentTotals
+  ' method:findView, method:findApprovedByNumber, method:findWindow
+  mapper_CommentMapper .[#B45626].> dto_CommentView
+  ' method:findWindow, method:findCursorWindow
+  mapper_CommentMapper .[#B45626].> dto_CommentWindow
+  ' method:countByArticle
+  mapper_CommentMapper .[#B45626].> dto_PageCount
+  ' method:countByArticle
+  mapper_PageViewMapper .[#B45626].> dto_PageCount
+!endif
+!if $shown("model", "entity")
+  ' initializer:status, method:imported, method:changeStatus
+  entity_CommentEntity .[#345D9B].> entity_CommentStatus
+  ' method:toAccount
+  entity_UserEntity .[#345D9B].> entity_Account
+  ' method:toAccount
+  entity_UserEntity .[#345D9B].> entity_AuthBadge
+  ' method:toMember
+  entity_UserEntity .[#345D9B].> entity_AuthIdentity_Member
+!endif
+!if $shown("model", "entity") && $shown("support", "exception") && $cross
+  ' method:changeStatus, method:changePinned
+  entity_CommentEntity .[#B45626].> exception_CommentException
+!endif
+!if $shown("model", "entity") && $shown("support", "util") && $cross
+  ' method:avatarUrl
+  entity_Account .[#B45626].> util_AvatarUrls
+!endif
+!if $shown("model", "dto") && $shown("model", "entity")
+  ' method:from
+  dto_CommentResponse .[#345D9B].> entity_CommentEntity
+  ' method:authProvider
+  dto_CommentView .[#345D9B].> entity_AuthBadge
+!endif
+!if $shown("model", "dto") && $shown("support", "util") && $cross
+  ' method:from
+  dto_CommentResponse .[#B45626].> util_AvatarUrls
+!endif
+!if $shown("support", "util") && $shown("model", "entity") && $cross
+  ' method:sources, method:trusted
+  util_AvatarUrls .[#B45626].> entity_AuthBadge
+!endif
+!endif
+
+' ─── 嵌套 · 31 ───
+!if $shown("security", "security")
+  security_GuestAccountProvider +-[#345D9B]- security_GuestAccountProvider_Profile
+  security_LoginProviders +-[#345D9B]- security_LoginProviders_Option
+!endif
+!if $shown("web", "controller")
+  controller_AdminUserController +-[#345D9B]- controller_AdminUserController_Access
+  controller_ArtalkAuthController +-[#345D9B]- controller_ArtalkAuthController_Method
+  controller_ArtalkAuthController +-[#345D9B]- controller_ArtalkAuthController_Profile
+  controller_ArtalkController +-[#345D9B]- controller_ArtalkController_Comment
+  controller_ArtalkController +-[#345D9B]- controller_ArtalkController_Submission
+  controller_ArtalkController +-[#345D9B]- controller_ArtalkController_Visit
+  controller_AuthController +-[#345D9B]- controller_AuthController_Profile
+  controller_CommentImportParser +-[#345D9B]- controller_CommentImportParser_Format
+  controller_FrontendSupport +-[#345D9B]- controller_FrontendSupport_Media
+  controller_TwikooController +-[#345D9B]- controller_TwikooController_Comment
+  controller_TwikooController +-[#345D9B]- controller_TwikooController_Event
+  controller_WalineController +-[#345D9B]- controller_WalineController_Article
+  controller_WalineController +-[#345D9B]- controller_WalineController_Comment
+  controller_WalineController +-[#345D9B]- controller_WalineController_Response
+  controller_WalineController +-[#345D9B]- controller_WalineController_Submission
+!endif
+!if $shown("service", "service")
+  service_AttachmentService +-[#345D9B]- service_AttachmentService_Download
+  service_AuthService +-[#345D9B]- service_AuthService_Contact
+  service_CommentAuthorResolver +-[#345D9B]- service_CommentAuthorResolver_Draft
+  service_CommentImportService +-[#345D9B]- service_CommentImportService_Planned
+  service_CommentImportService +-[#345D9B]- service_CommentImportService_Reference
+  service_CommentImportService +-[#345D9B]- service_CommentImportService_Result
+  service_SessionService +-[#345D9B]- service_SessionService_Login
+!endif
+!if $shown("data", "repository")
+  repository_ImportRepository +-[#345D9B]- repository_ImportRepository_Existing
+!endif
+!if $shown("data", "mapper")
+  mapper_AvatarMapper +-[#345D9B]- mapper_AvatarMapper_Image
+  mapper_ImportMapper +-[#345D9B]- mapper_ImportMapper_ImportedComment
+!endif
+!if $shown("model", "entity")
+  entity_AuthIdentity +-[#345D9B]- entity_AuthIdentity_External
+  entity_AuthIdentity +-[#345D9B]- entity_AuthIdentity_Guest
+  entity_AuthIdentity +-[#345D9B]- entity_AuthIdentity_Member
+!endif
+!if $shown("model", "dto")
+  dto_CommentImportBatch +-[#345D9B]- dto_CommentImportBatch_Entry
+!endif
+@enduml
